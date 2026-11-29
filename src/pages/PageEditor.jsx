@@ -8,125 +8,8 @@ import Sheet from '../ui/Sheet'
 import Dialog from '../ui/Dialog'
 import PageElement, { FrameDecor, fontCss } from '../components/PageElement'
 import { FILTERS, ADJUSTMENTS, FRAMES, FONTS, HIGHLIGHTS, PLAIN_PAPERS, TEXTURE_PAPERS, GRADIENT_PAPERS, paperCss, isDarkPaper, photoFilter } from '../lib/look'
-import { STICKER_DEFS, Sticker } from '../lib/stickers'
-
-const PAGE_W = 460
-const PAGE_H = 640
-const G = 10
-const CH = PAGE_H - 50
-
-const hw = Math.floor((PAGE_W - G * 3) / 2)
-const hh = Math.floor((CH - G * 3) / 2)
-const tw = Math.floor((PAGE_W - G * 4) / 3)
-const th = Math.floor((CH - G * 4) / 3)
-
-const LAYOUTS = [
-  { id: 'full', label: 'Full', slots: [{ x: G, y: G, w: PAGE_W - G * 2, h: CH - G * 2 }] },
-  { id: 'side-by-side', label: 'Side by Side', slots: [{ x: G, y: G, w: hw, h: CH - G * 2 }, { x: G * 2 + hw, y: G, w: hw, h: CH - G * 2 }] },
-  { id: 'top-bottom', label: 'Top & Bottom', slots: [{ x: G, y: G, w: PAGE_W - G * 2, h: hh }, { x: G, y: G * 2 + hh, w: PAGE_W - G * 2, h: hh }] },
-  {
-    id: 'featured-top', label: 'Featured Top',
-    slots: [
-      { x: G, y: G, w: PAGE_W - G * 2, h: Math.floor((CH - G * 3) * 0.58) },
-      { x: G, y: G * 2 + Math.floor((CH - G * 3) * 0.58), w: hw, h: Math.floor((CH - G * 3) * 0.42) },
-      { x: G * 2 + hw, y: G * 2 + Math.floor((CH - G * 3) * 0.58), w: hw, h: Math.floor((CH - G * 3) * 0.42) },
-    ],
-  },
-  {
-    id: 'featured-left', label: 'Featured Left',
-    slots: [
-      { x: G, y: G, w: Math.floor((PAGE_W - G * 3) * 0.6), h: CH - G * 2 },
-      { x: G * 2 + Math.floor((PAGE_W - G * 3) * 0.6), y: G, w: Math.floor((PAGE_W - G * 3) * 0.4), h: hh },
-      { x: G * 2 + Math.floor((PAGE_W - G * 3) * 0.6), y: G * 2 + hh, w: Math.floor((PAGE_W - G * 3) * 0.4), h: hh },
-    ],
-  },
-  { id: 'grid', label: 'Grid 2×2', slots: [{ x: G, y: G, w: hw, h: hh }, { x: G * 2 + hw, y: G, w: hw, h: hh }, { x: G, y: G * 2 + hh, w: hw, h: hh }, { x: G * 2 + hw, y: G * 2 + hh, w: hw, h: hh }] },
-  { id: 'three-col', label: '3 Cols', slots: [{ x: G, y: G, w: tw, h: CH - G * 2 }, { x: G * 2 + tw, y: G, w: tw, h: CH - G * 2 }, { x: G * 3 + tw * 2, y: G, w: tw, h: CH - G * 2 }] },
-  { id: 'three-row', label: '3 Rows', slots: [{ x: G, y: G, w: PAGE_W - G * 2, h: th }, { x: G, y: G * 2 + th, w: PAGE_W - G * 2, h: th }, { x: G, y: G * 3 + th * 2, w: PAGE_W - G * 2, h: th }] },
-  {
-    id: 'featured-right', label: 'Featured Right',
-    slots: [
-      { x: G, y: G, w: Math.floor((PAGE_W - G * 3) * 0.4), h: hh },
-      { x: G, y: G * 2 + hh, w: Math.floor((PAGE_W - G * 3) * 0.4), h: hh },
-      { x: G * 2 + Math.floor((PAGE_W - G * 3) * 0.4), y: G, w: Math.floor((PAGE_W - G * 3) * 0.6), h: CH - G * 2 },
-    ],
-  },
-  {
-    id: 'two-three', label: '2 + 3',
-    slots: [
-      { x: G, y: G, w: hw, h: hh },
-      { x: G * 2 + hw, y: G, w: hw, h: hh },
-      { x: G, y: G * 2 + hh, w: tw, h: hh },
-      { x: G * 2 + tw, y: G * 2 + hh, w: tw, h: hh },
-      { x: G * 3 + tw * 2, y: G * 2 + hh, w: tw, h: hh },
-    ],
-  },
-  {
-    id: 'top-strip', label: 'Top + Strip',
-    slots: [
-      { x: G, y: G, w: PAGE_W - G * 2, h: Math.floor((CH - G * 3) * 0.62) },
-      { x: G, y: G * 2 + Math.floor((CH - G * 3) * 0.62), w: tw, h: Math.floor((CH - G * 3) * 0.38) },
-      { x: G * 2 + tw, y: G * 2 + Math.floor((CH - G * 3) * 0.62), w: tw, h: Math.floor((CH - G * 3) * 0.38) },
-      { x: G * 3 + tw * 2, y: G * 2 + Math.floor((CH - G * 3) * 0.62), w: tw, h: Math.floor((CH - G * 3) * 0.38) },
-    ],
-  },
-  {
-    id: 'grid-3x3', label: 'Grid 3×3',
-    slots: [
-      { x: G,        y: G,        w: tw, h: th }, { x: G*2+tw,   y: G,        w: tw, h: th }, { x: G*3+tw*2, y: G,        w: tw, h: th },
-      { x: G,        y: G*2+th,   w: tw, h: th }, { x: G*2+tw,   y: G*2+th,   w: tw, h: th }, { x: G*3+tw*2, y: G*2+th,   w: tw, h: th },
-      { x: G,        y: G*3+th*2, w: tw, h: th }, { x: G*2+tw,   y: G*3+th*2, w: tw, h: th }, { x: G*3+tw*2, y: G*3+th*2, w: tw, h: th },
-    ],
-  },
-  {
-    id: 'polaroids', label: 'Polaroids',
-    slots: [
-      { x: 22, y: 22, w: 200, h: 236, r: -6, frame: 'polaroid' },
-      { x: 238, y: 40, w: 200, h: 236, r: 5, frame: 'polaroid' },
-      { x: 30, y: 300, w: 200, h: 236, r: 4, frame: 'polaroid' },
-      { x: 236, y: 318, w: 200, h: 236, r: -5, frame: 'polaroid' },
-    ],
-  },
-  {
-    id: 'taped-pair', label: 'Taped pair',
-    slots: [
-      { x: 30, y: 36, w: 280, h: 250, r: -4, frame: 'tape' },
-      { x: 150, y: 304, w: 280, h: 250, r: 3, frame: 'tape' },
-    ],
-  },
-  {
-    id: 'caption', label: 'Caption',
-    slots: [
-      { x: G, y: G, w: PAGE_W - G * 2, h: 440 },
-      { kind: 'text', x: 30, y: 466, w: 400, h: 100, font: 'Caveat', size: 30, align: 'center' },
-    ],
-  },
-  {
-    id: 'magazine', label: 'Magazine',
-    slots: [
-      { x: G, y: G, w: 270, h: CH - G * 2 },
-      { x: 290, y: G, w: 160, h: 200 },
-      { kind: 'text', x: 292, y: 228, w: 156, h: 340, font: 'Playfair Display', size: 18, align: 'left' },
-    ],
-  },
-  {
-    id: 'heart', label: 'Heart',
-    slots: [
-      { x: 40, y: 26, w: 380, h: 370, frame: 'heart' },
-      { kind: 'text', x: 40, y: 420, w: 380, h: 110, font: 'Dancing Script', size: 34, align: 'center' },
-    ],
-  },
-  {
-    id: 'bubbles', label: 'Bubbles',
-    slots: [
-      { x: 20, y: 20, w: 150, h: 150, frame: 'circle' },
-      { x: 290, y: 20, w: 150, h: 150, frame: 'circle' },
-      { x: 115, y: 170, w: 230, h: 230, frame: 'circle' },
-      { x: 20, y: 412, w: 150, h: 150, frame: 'circle' },
-      { x: 290, y: 412, w: 150, h: 150, frame: 'circle' },
-    ],
-  },
-]
+import { STICKER_DEFS, Sticker, stickerDef } from '../lib/stickers'
+import { PAGE_W, PAGE_H, LAYOUTS, LayoutPreview } from '../lib/layouts'
 
 const EMOJI = [
   '😀','😂','🥹','😍','🥰','😎','🤩','🥳','😭','😱','😜','😘',
@@ -144,36 +27,6 @@ function getImageDimensions(url) {
     img.onerror = () => resolve({ w: 200, h: 200 })
     img.src = url
   })
-}
-
-function LayoutPreview({ slots }) {
-  const W = 54, H = 75
-  const sx = W / PAGE_W, sy = H / PAGE_H
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }} aria-hidden="true">
-      <rect width={W} height={H} fill="#FDFAF4" rx={3} />
-      {slots.map((s, i) => {
-        const x = s.x * sx, y = s.y * sy, w = s.w * sx, h = s.h * sy
-        const t = s.r ? `rotate(${s.r} ${x + w / 2} ${y + h / 2})` : undefined
-        if (s.kind === 'text') {
-          return (
-            <g key={i} fill="#B9A887">
-              {[0.2, 0.45, 0.7].map(f => <rect key={f} x={x + w * 0.12} y={y + h * f} width={w * (f === 0.7 ? 0.5 : 0.76)} height={1.6} rx={0.8} />)}
-            </g>
-          )
-        }
-        if (s.frame === 'circle' || s.frame === 'heart') {
-          return <ellipse key={i} cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2} fill="#CDB38A" />
-        }
-        return (
-          <g key={i} transform={t}>
-            {(s.frame === 'polaroid' || s.frame === 'tape') && <rect x={x - 1} y={y - 1} width={w + 2} height={h + 3} fill="#fff" stroke="#E3D8C4" strokeWidth={0.4} />}
-            <rect x={x} y={y} width={w} height={h} fill="#CDB38A" rx={1.5} />
-          </g>
-        )
-      })}
-    </svg>
-  )
 }
 
 const TEXT_COLORS = ['#222222', '#4A3B30', '#8A3F22', '#C1964A', '#2F5D50', '#2B4C7E', '#B23B6E', '#FFFFFF']
@@ -886,6 +739,9 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
               {selected.type === 'text' && (
                 <DockButton icon="type" label="Edit text" onClick={() => openTextOverlay(selected.id)} />
               )}
+              {selected.type === 'sticker' && stickerDef(selected.sticker)?.editable && (
+                <DockButton icon="type" label="Edit words" active={sheet === 'stickertext'} onClick={() => toggleSheet('stickertext')} />
+              )}
               <DockButton icon="layers" label="Arrange" active={sheet === 'arrange'} onClick={() => toggleSheet('arrange')} />
               <DockButton icon="trash" label="Delete" tone="danger" onClick={deleteSelected} />
             </div>
@@ -964,6 +820,22 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
               ))}
             </div>
           )}
+        </Sheet>
+      )}
+
+      {sheet === 'stickertext' && selected?.type === 'sticker' && (
+        <Sheet title="Sticker words" onClose={closeSheets} clearScrim>
+          <form className="flex gap-2 px-4 pb-4" onSubmit={e => { e.preventDefault(); closeSheets() }}>
+            <input
+              autoFocus
+              value={selected.text || ''}
+              maxLength={28}
+              onChange={e => updateEl(selected.id, { text: e.target.value })}
+              aria-label="Sticker words"
+              className="h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-night-950/60 px-3 text-paper-50 focus:outline-none focus:ring-2 focus:ring-brass-400/40"
+            />
+            <button type="submit" className="btn btn-md btn-brass">Done</button>
+          </form>
         </Sheet>
       )}
 

@@ -60,3 +60,11 @@ export async function updatePage(albumId, pageId, data) {
 export async function deletePage(albumId, pageId) {
   return deleteDoc(doc(db, 'albums', albumId, 'pages', pageId))
 }
+
+// Add a page that already has content (used by auto-arrange).
+export async function addPageWithContent(albumId, order, { elements = [], background = '#fffdf8' } = {}) {
+  const ref = await addDoc(collection(db, 'albums', albumId, 'pages'), {
+    order, elements, background, createdAt: serverTimestamp(),
+  })
+  return { id: ref.id, order, elements, background }
+}
