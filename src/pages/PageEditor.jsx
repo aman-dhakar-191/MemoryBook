@@ -974,7 +974,7 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel, 
             <button type="button" className="chip" aria-pressed={selected.fit !== 'cover'} onClick={() => updateEl(selected.id, { fit: 'contain' })}>Fit whole photo</button>
             <button type="button" className="chip" aria-pressed={selected.fit === 'cover'} onClick={() => updateEl(selected.id, { fit: 'cover' })}>Fill the box</button>
           </div>
-          <div className="grid max-h-[50vh] grid-cols-4 gap-x-2 gap-y-3 overflow-y-auto px-4 pb-2 pt-1 sm:grid-cols-6">
+          <div className="grid max-h-[38vh] grid-cols-4 gap-x-2 gap-y-3 overflow-y-auto px-4 pb-2 pt-1 sm:grid-cols-6">
             {FRAMES.map(f => {
               const on = (selected.frame || 'none') === f.id
               return (
@@ -1076,7 +1076,7 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel, 
               rows={4}
               className="w-full resize-none rounded-2xl border border-white/10 px-4 py-3 leading-relaxed placeholder:text-ink-400 focus:border-brass-400/60 focus:outline-none"
               style={{
-                background: background.startsWith('#') ? background : isDarkPaper(background) ? '#26223a' : '#fffdf8',
+                background: isLightColor(textOverlayEl.color) ? '#26223a' : background.startsWith('#') && !isDarkPaper(background) ? background : '#fffdf8',
                 color: textOverlayEl.color, fontFamily: fontCss(textOverlayEl.fontFamily),
                 textAlign: textOverlayEl.align || 'left', fontWeight: textOverlayEl.bold ? 700 : undefined,
                 fontSize: Math.min(Math.max(textOverlayEl.fontSize, 16), 30),
@@ -1101,8 +1101,8 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel, 
                   <span className="sr-only">{label}</span>
                 </button>
               ))}
-              <button type="button" className="chip font-bold" aria-pressed={!!textOverlayEl.bold}
-                onClick={() => updateEl(textOverlayEl.id, { bold: textOverlayEl.bold ? undefined : true })}>B<span className="sr-only">old</span></button>
+              <button type="button" className="chip font-bold" aria-pressed={!!textOverlayEl.bold} aria-label="Bold"
+                onClick={() => updateEl(textOverlayEl.id, { bold: textOverlayEl.bold ? undefined : true })}>B</button>
               <span className="mx-1 h-6 w-px shrink-0 bg-white/10" aria-hidden="true" />
               <span className="shrink-0 text-2xs text-paper-300/60">Highlight</span>
               {HIGHLIGHTS.map(h => {
@@ -1247,4 +1247,13 @@ function AlignGlyph({ align }) {
       {rows.map(([x, w], i) => <rect key={i} x={x} y={i * 3.5 + 0.5} width={w} height={1.8} rx={0.9} />)}
     </svg>
   )
+}
+
+// True for light text colours (white, pale), so the text box behind them can go dark.
+function isLightColor(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '')
+  if (!m) return false
+  const n = parseInt(m[1], 16)
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 190
 }
