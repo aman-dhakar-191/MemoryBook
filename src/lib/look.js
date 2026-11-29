@@ -185,7 +185,7 @@ export const COVER_TEXTURES = [
   { id: 'velvet', label: 'Velvet', image: 'radial-gradient(140% 100% at 20% 0%, rgba(255,255,255,.22), transparent 55%), radial-gradient(120% 90% at 100% 100%, rgba(0,0,0,.5), transparent 65%), linear-gradient(160deg, rgba(255,255,255,.06), rgba(0,0,0,.2))' },
   { id: 'suede', label: 'Suede', image: `${noise({ freq: '.85', alpha: '0 0 0 .28 0' })}, ${SHADE}` },
   { id: 'kraft', label: 'Kraft', image: `${noise({ freq: '.04 .9', oct: 2, alpha: '0 0 0 .35 -.02' })}, ${noise({ freq: '.95', alpha: '0 0 0 .3 0' })}, ${SHADE}` },
-  { id: 'marble', label: 'Marble', image: `${noise({ type: 'turbulence', freq: '.006 .01', oct: 5, size: 500, rgb: '1', alpha: '-6 0 0 0 .42' })}, radial-gradient(70% 50% at 70% 25%, rgba(255,255,255,.12), transparent 70%), radial-gradient(80% 60% at 20% 85%, rgba(0,0,0,.30), transparent 70%)` },
+  { id: 'marble', label: 'Marble', image: `${noise({ type: 'turbulence', freq: '.006 .01', oct: 3, size: 500, rgb: '1', alpha: '-2.6 0 0 0 .4' })}, radial-gradient(70% 50% at 70% 25%, rgba(255,255,255,.12), transparent 70%), radial-gradient(80% 60% at 20% 85%, rgba(0,0,0,.30), transparent 70%)` },
   { id: 'smooth', label: 'Smooth', image: SHADE },
 ]
 
