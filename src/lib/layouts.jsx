@@ -348,7 +348,7 @@ export function planToElements(page, photoFor, makeId) {
   return page.slots.map(({ slot, index }) => {
     const p = photoFor(index)
     return {
-      id: makeId(), type: 'photo', imageUrl: p.url, ...(p.path ? { storagePath: p.path } : {}),
+      id: makeId(), type: 'photo', imageUrl: p.url, ...(p.path ? { storagePath: p.path } : {}), ...(p.extra || {}),
       frame: slot.frame || 'none', filter: 'none', fit: 'cover',
       x: slot.x, y: slot.y, width: slot.w, height: slot.h, rotation: slot.r || 0,
     }

@@ -13,6 +13,7 @@ import ShareSheet from '../components/ShareSheet'
 import AlbumLookSheet from '../components/AlbumLookSheet'
 import PagesSheet from '../components/PagesSheet'
 import PrintBook from '../components/PrintBook'
+import Slideshow from '../components/Slideshow'
 
 // Page content is authored on a fixed 460×640 canvas (saved element coordinates
 // depend on it). The book itself is sized to the screen and the content is scaled.
@@ -50,6 +51,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
   const [lookOpen, setLookOpen] = useState(false)
   const [pagesOpen, setPagesOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
+  const [showOpen, setShowOpen] = useState(false)
   const bookRef = useRef()
   const [pages, setPages] = useState([])
   const [loading, setLoading] = useState(true)
@@ -330,6 +332,11 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
             )}
           </div>
           )}
+          {pages.length > 0 && (
+            <button type="button" onClick={() => setShowOpen(true)} className="icon-btn btn-ghost-dark" aria-label="Play slideshow">
+              <Icon name="play" size={21} />
+            </button>
+          )}
           {role === 'owner' && (
             <button type="button" onClick={() => setShareOpen(true)} className="icon-btn btn-ghost-dark" aria-label="Share album">
               <Icon name="share" size={21} />
@@ -368,6 +375,9 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
                   )}
                   {editAll && pages.length > 0 && (
                     <MenuItem icon="layers" onClick={() => { setMenuOpen(false); setPagesOpen(true) }}>Move, copy or delete pages</MenuItem>
+                  )}
+                  {pages.length > 0 && (
+                    <MenuItem icon="play" onClick={() => { setMenuOpen(false); setShowOpen(true) }}>Play slideshow</MenuItem>
                   )}
                   {pages.length > 0 && (
                     <MenuItem icon="download" onClick={() => { setMenuOpen(false); setPrintOpen(true) }}>Save as PDF</MenuItem>
@@ -625,6 +635,9 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
       )}
 
       {printOpen && <PrintBook album={album} pages={pages} onClose={() => setPrintOpen(false)} />}
+      {showOpen && (
+        <Slideshow album={album} pages={pages} startIndex={Math.max(0, currentFlipPage - 1)} onClose={() => setShowOpen(false)} />
+      )}
 
       {shareOpen && (
         <ShareSheet album={album} onClose={() => setShareOpen(false)} onAlbumUpdate={onAlbumUpdate} />

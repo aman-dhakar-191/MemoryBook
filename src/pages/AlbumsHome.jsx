@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { getAlbums, getMyAlbums, getUnclaimedAlbums, claimAlbums, createAlbum } from '../firebase/firestore'
 import { useAuth, signOut } from '../firebase/auth'
 import AlbumCard from '../components/AlbumCard'
+import OnThisDay from '../components/OnThisDay'
 import SignInButton from '../components/SignInButton'
 import SignInScreen from './SignInScreen'
 import Icon from '../ui/Icon'
@@ -112,6 +113,10 @@ export default function AlbumsHome({ onOpen }) {
               {claiming ? 'Saving…' : unclaimed.length === 1 ? 'Make it mine' : 'Make them mine'}
             </button>
           </div>
+        )}
+
+        {!loading && !loadError && (
+          <OnThisDay albums={[...albums, ...unclaimed, ...shared]} onOpen={onOpen} />
         )}
 
         {!loading && !loadError && albums.length > 0 && (

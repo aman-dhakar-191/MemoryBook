@@ -8,6 +8,7 @@ import Sheet from '../ui/Sheet'
 import Dialog from '../ui/Dialog'
 import PageElement, { FrameDecor, fontCss } from '../components/PageElement'
 import { FILTERS, ADJUSTMENTS, FRAMES, FONTS, HIGHLIGHTS, PLAIN_PAPERS, TEXTURE_PAPERS, GRADIENT_PAPERS, paperCss, isDarkPaper, photoFilter } from '../lib/look'
+import { readExif, formatTaken, placeName } from '../lib/exif'
 import { STICKER_DEFS, Sticker, stickerDef } from '../lib/stickers'
 import { PAGE_W, PAGE_H, LAYOUTS, LayoutPreview } from '../lib/layouts'
 
@@ -249,6 +250,44 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
     } finally { setUploading(false); placeholderTarget.current = null }
   }
 
+  // Date and place read from a photo, kept on its element so a caption can be
+  // added later without reading the file again.
+  function exifFields(meta) {
+    if (!meta) return {}
+    return {
+      ...(meta.taken ? { taken: meta.taken } : {}),
+      ...(meta.lat != null ? { lat: Math.round(meta.lat * 1e4) / 1e4, lng: Math.round(meta.lng * 1e4) / 1e4 } : {}),
+    }
+  }
+
+  const [captioning, setCaptioning] = useState(false)
+  const [notice, setNotice] = useState(null)
+  async function addPhotoCaption() {
+    const photo = selected
+    if (!photo || photo.type !== 'photo') return
+    setCaptioning(true); setNotice(null)
+    try {
+      let meta = photo.taken || photo.lat != null ? { taken: photo.taken, lat: photo.lat, lng: photo.lng } : null
+      if (!meta) meta = await readExif(photo.imageUrl)
+      if (!meta) { setNotice("This photo has no date or place saved in it."); return }
+      const date = meta.taken ? formatTaken(meta.taken) : null
+      const place = meta.lat != null ? await placeName(meta.lat, meta.lng) : null
+      const text = [date, place].filter(Boolean).join(' · ')
+      if (!text) { setNotice("This photo has no date or place saved in it."); return }
+      const h = 34
+      const below = photo.y + photo.height + 8
+      const y = below + h <= PAGE_H - 24 ? below : Math.max(8, photo.y - h - 8)
+      const el = {
+        id: uuid(), type: 'text', content: text, fontSize: 18, color: isDarkPaper(background) ? '#FFFFFF' : '#4A3B30',
+        fontFamily: 'Caveat', align: 'center', x: Math.max(0, photo.x), y, width: Math.max(160, Math.min(PAGE_W - photo.x, photo.width)), height: h, rotation: 0,
+      }
+      setElements(prev => [...prev.map(e => (e.id === photo.id ? { ...e, ...exifFields(meta) } : e)), el])
+      setSelectedId(el.id)
+    } finally {
+      setCaptioning(false)
+    }
+  }
+
   async function photoElement(url, path, i = 0) {
     const { w, h } = await getImageDimensions(url)
     const ratio = w / h || 1
@@ -287,8 +326,8 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
     try {
       for (let i = 0; i < accepted.length; i++) {
         try {
-          const res = await uploadPhotoOnce(accepted[i], album.id)
-          newEls.push(await photoElement(res.url, res.path, i))
+          const [res, meta] = await Promise.all([uploadPhotoOnce(accepted[i], album.id), readExif(accepted[i])])
+          newEls.push({ ...(await photoElement(res.url, res.path, i)), ...exifFields(meta) })
           if (!res.reused) setUploaded(prev => [{ url: res.url, path: res.path }, ...prev])
           setUploadCount({ done: i + 1, total: accepted.length })
         } catch (err) {
@@ -673,6 +712,14 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
       </header>
 
       {/* ── Error banner ── */}
+      {notice && (
+        <div role="status" className="flex shrink-0 items-center gap-3 border-b border-white/[.06] bg-white/[.04] px-4 py-2.5 text-sm text-paper-200">
+          <span className="min-w-0 flex-1">{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="icon-btn h-8 w-8 text-paper-300 hover:bg-white/5" aria-label="Dismiss">
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
       {saveError && (
         <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-danger-500/30 bg-danger-600/20 px-4 py-2.5 text-sm text-danger-400">
           <Icon name="alert" size={18} className="shrink-0" />
@@ -840,6 +887,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
               {isPhoto && (
                 <>
                   <DockButton icon="frame" label="Frame" active={sheet === 'frame'} onClick={() => toggleSheet('frame')} />
+                  <DockButton icon="calendar" label={captioning ? 'Reading…' : 'Date'} disabled={captioning} onClick={addPhotoCaption} />
                   <DockButton icon="filter" label="Filter" active={sheet === 'filter'} onClick={() => toggleSheet('filter')} />
                 </>
               )}
