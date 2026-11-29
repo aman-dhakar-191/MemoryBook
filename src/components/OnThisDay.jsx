@@ -71,7 +71,8 @@ export default function OnThisDay({ albums, onOpen }) {
       <ul className="hide-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-2 sm:-mx-8 sm:px-8">
         {items.map(({ album, page, index, years }) => (
           <li key={`${album.id}-${page.id}`} className="shrink-0">
-            <button type="button" onClick={() => onOpen(album, undefined, index + 1)} className="group text-left">
+            <button type="button" onClick={() => onOpen(album, undefined, index + 1)} className="group text-left"
+              aria-label={`${album.title}, page ${index + 1}, ${years === 1 ? '1 year ago' : `${years} years ago`}`}>
               <div className="overflow-hidden rounded-md shadow-book ring-1 ring-black/5 transition duration-200 group-hover:-translate-y-0.5 motion-reduce:transition-none"
                 style={{ width: PAGE_W * SCALE, height: PAGE_H * SCALE, background: paperCss(page.background) }}>
                 <div style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${SCALE})`, transformOrigin: 'top left' }}>
