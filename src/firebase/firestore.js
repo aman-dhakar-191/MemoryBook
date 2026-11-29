@@ -1,24 +1,139 @@
 import {
-  collection, addDoc, updateDoc, deleteDoc,
-  doc, getDoc, getDocs, onSnapshot, orderBy, query, serverTimestamp,
+  collection, addDoc, updateDoc, deleteDoc, setDoc, writeBatch,
+  doc, getDoc, getDocs, onSnapshot, orderBy, query, where, serverTimestamp,
+  arrayUnion, arrayRemove,
 } from 'firebase/firestore'
 import { db } from './config'
+import { currentUid } from './auth'
+
+function tsMillis(t) {
+  return t?.toMillis ? t.toMillis() : t instanceof Date ? t.getTime() : 0
+}
+const newestFirst = (a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt)
+const asList = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }))
 
 export async function getAlbum(albumId) {
   const snap = await getDoc(doc(db, 'albums', albumId))
   return snap.exists() ? { id: snap.id, ...snap.data() } : null
 }
 
+// Every album, with no filter. This only works while the database is open (before
+// the security rules are published); after that it's refused, and callers fall
+// back to the signed-in lists below.
 export async function getAlbums() {
   const snap = await getDocs(query(collection(db, 'albums'), orderBy('createdAt', 'desc')))
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+  return asList(snap)
+}
+
+// Albums I own, and albums someone shared with me.
+export async function getMyAlbums(uid) {
+  const [owned, shared] = await Promise.all([
+    getDocs(query(collection(db, 'albums'), where('ownerId', '==', uid))),
+    getDocs(query(collection(db, 'albums'), where('memberIds', 'array-contains', uid))),
+  ])
+  return { owned: asList(owned).sort(newestFirst), shared: asList(shared).sort(newestFirst) }
+}
+
+// Albums made before login existed have no owner. Null when the list can't be
+// read (rules already published), so the caller can tell "none" from "can't see".
+export async function getUnclaimedAlbums() {
+  try {
+    return (await getAlbums()).filter(a => !a.ownerId)
+  } catch {
+    return null
+  }
+}
+
+export async function claimAlbums(ids, uid) {
+  const b = writeBatch(db)
+  ids.forEach(id => b.update(doc(db, 'albums', id), { ownerId: uid, memberIds: [], linkView: false }))
+  await b.commit()
 }
 
 export async function createAlbum(title) {
-  const ref = await addDoc(collection(db, 'albums'), {
-    title, coverUrl: null, createdAt: serverTimestamp(),
+  const ownerId = currentUid()
+  const data = { title, coverUrl: null, ownerId, memberIds: [], linkView: false }
+  const ref = await addDoc(collection(db, 'albums'), { ...data, createdAt: serverTimestamp() })
+  return { id: ref.id, ...data, createdAt: new Date() }
+}
+
+// What I can do with an album:
+//   owner, editor, contributor, viewer  - from ownership or an invite
+//   link                                - anyone-with-the-link viewing
+//   legacy                              - an album with no owner yet (made before login)
+export async function getMyRole(album, uid) {
+  if (!album.ownerId) return 'legacy'
+  if (uid && album.ownerId === uid) return 'owner'
+  if (uid && (album.memberIds || []).includes(uid)) {
+    try {
+      const m = await getDoc(doc(db, 'albums', album.id, 'members', uid))
+      if (m.exists()) return m.data().role
+    } catch { /* fall through */ }
+  }
+  return album.linkView ? 'link' : null
+}
+
+export const canEditAll = role => role === 'owner' || role === 'editor' || role === 'legacy'
+export const canAddPages = role => canEditAll(role) || role === 'contributor'
+export const canEditPage = (role, page, uid) =>
+  canEditAll(role) || (role === 'contributor' && !!uid && page?.createdBy === uid)
+
+// ---- Sharing (owner only) -------------------------------------------------
+
+function randomCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(18))
+  return Array.from(bytes, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('')
+}
+
+export function setLinkView(albumId, on) {
+  return updateDoc(doc(db, 'albums', albumId), { linkView: !!on })
+}
+
+export async function getInvites(albumId) {
+  return asList(await getDocs(collection(db, 'albums', albumId, 'invites')))
+}
+
+export async function createInvite(albumId, role) {
+  const code = randomCode()
+  await setDoc(doc(db, 'albums', albumId, 'invites', code), { role, createdAt: serverTimestamp() })
+  return { id: code, role }
+}
+
+export function deleteInvite(albumId, code) {
+  return deleteDoc(doc(db, 'albums', albumId, 'invites', code))
+}
+
+export async function getMembers(albumId) {
+  return asList(await getDocs(collection(db, 'albums', albumId, 'members')))
+}
+
+export function setMemberRole(albumId, uid, role) {
+  return updateDoc(doc(db, 'albums', albumId, 'members', uid), { role })
+}
+
+export async function removeMember(albumId, uid) {
+  const b = writeBatch(db)
+  b.delete(doc(db, 'albums', albumId, 'members', uid))
+  b.update(doc(db, 'albums', albumId), { memberIds: arrayRemove(uid) })
+  await b.commit()
+}
+
+// ---- Joining and leaving -------------------------------------------------
+
+export async function joinAlbum(albumId, code, role, user) {
+  const b = writeBatch(db)
+  b.set(doc(db, 'albums', albumId, 'members', user.uid), {
+    role, code,
+    name: user.displayName || user.email?.split('@')[0] || 'Someone',
+    photo: user.photoURL || null,
+    joinedAt: serverTimestamp(),
   })
-  return { id: ref.id, title, coverUrl: null }
+  b.update(doc(db, 'albums', albumId), { memberIds: arrayUnion(user.uid) })
+  await b.commit()
+}
+
+export async function leaveAlbum(albumId, uid) {
+  return removeMember(albumId, uid)
 }
 
 export async function updateAlbum(id, data) {
@@ -26,8 +141,15 @@ export async function updateAlbum(id, data) {
 }
 
 export async function deleteAlbumWithPages(albumId) {
-  const pagesSnap = await getDocs(collection(db, 'albums', albumId, 'pages'))
-  await Promise.all(pagesSnap.docs.map(d => deleteDoc(d.ref)))
+  const subs = ['pages', 'members', 'invites']
+  for (const sub of subs) {
+    try {
+      const snap = await getDocs(collection(db, 'albums', albumId, sub))
+      await Promise.all(snap.docs.map(d => deleteDoc(d.ref)))
+    } catch (err) {
+      if (sub === 'pages') throw err
+    }
+  }
   await deleteDoc(doc(db, 'albums', albumId))
 }
 
@@ -45,10 +167,11 @@ export function subscribePages(albumId, onUpdate) {
 }
 
 export async function addPage(albumId, order) {
+  const createdBy = currentUid()
   const ref = await addDoc(collection(db, 'albums', albumId, 'pages'), {
-    order, elements: [], background: '#fffdf8', createdAt: serverTimestamp(),
+    order, elements: [], background: '#fffdf8', createdBy, createdAt: serverTimestamp(),
   })
-  return { id: ref.id, order, elements: [], background: '#fffdf8' }
+  return { id: ref.id, order, elements: [], background: '#fffdf8', createdBy }
 }
 
 export async function updatePage(albumId, pageId, data) {
@@ -63,8 +186,9 @@ export async function deletePage(albumId, pageId) {
 
 // Add a page that already has content (used by auto-arrange).
 export async function addPageWithContent(albumId, order, { elements = [], background = '#fffdf8' } = {}) {
+  const createdBy = currentUid()
   const ref = await addDoc(collection(db, 'albums', albumId, 'pages'), {
-    order, elements, background, createdAt: serverTimestamp(),
+    order, elements, background, createdBy, createdAt: serverTimestamp(),
   })
-  return { id: ref.id, order, elements, background }
+  return { id: ref.id, order, elements, background, createdBy }
 }
