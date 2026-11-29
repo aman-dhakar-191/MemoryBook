@@ -169,9 +169,34 @@ export const COVERS = [
 ]
 
 /** Inline style for an album cover; the .leather class supplies the texture. */
+// Cover materials. Each is a light-and-grain layer drawn over the cover colour.
+const SHADE = 'radial-gradient(120% 80% at 30% 20%, rgba(255,255,255,.10), transparent 60%), radial-gradient(90% 70% at 80% 100%, rgba(0,0,0,.35), transparent 70%)'
+// A tiling SVG noise layer. `alpha` is the colour-matrix row that turns the noise
+// into transparency; `rgb` 1 gives white grain, 0 black.
+function noise({ type = 'fractalNoise', freq, oct = 1, size = 180, rgb = '0', alpha }) {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}'><filter id='n'><feTurbulence type='${type}' baseFrequency='${freq}' numOctaves='${oct}' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 ${rgb}  0 0 0 0 ${rgb}  0 0 0 0 ${rgb}  ${alpha}'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>`
+  return `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/"/g, "'")}")`
+}
+
+export const COVER_TEXTURES = [
+  { id: 'leather', label: 'Leather', image: `${SHADE}, repeating-linear-gradient(115deg, rgba(0,0,0,.035) 0 2px, transparent 2px 5px)` },
+  { id: 'linen', label: 'Linen', image: `${SHADE}, repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,.09) 0 1px, transparent 1px 3px)` },
+  { id: 'canvas', label: 'Canvas', image: `${SHADE}, repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 2px, transparent 2px 4px), repeating-linear-gradient(-45deg, rgba(0,0,0,.10) 0 2px, transparent 2px 4px)` },
+  { id: 'velvet', label: 'Velvet', image: 'radial-gradient(140% 100% at 20% 0%, rgba(255,255,255,.22), transparent 55%), radial-gradient(120% 90% at 100% 100%, rgba(0,0,0,.5), transparent 65%), linear-gradient(160deg, rgba(255,255,255,.06), rgba(0,0,0,.2))' },
+  { id: 'suede', label: 'Suede', image: `${noise({ freq: '.85', alpha: '0 0 0 .28 0' })}, ${SHADE}` },
+  { id: 'kraft', label: 'Kraft', image: `${noise({ freq: '.04 .9', oct: 2, alpha: '0 0 0 .35 -.02' })}, ${noise({ freq: '.95', alpha: '0 0 0 .3 0' })}, ${SHADE}` },
+  { id: 'marble', label: 'Marble', image: `${noise({ type: 'turbulence', freq: '.006 .01', oct: 3, size: 500, rgb: '1', alpha: '-2.6 0 0 0 .4' })}, radial-gradient(70% 50% at 70% 25%, rgba(255,255,255,.12), transparent 70%), radial-gradient(80% 60% at 20% 85%, rgba(0,0,0,.30), transparent 70%)`, size: '100% 100%, auto, auto' },
+  { id: 'smooth', label: 'Smooth', image: SHADE },
+]
+
 export function coverStyle(album) {
   const c = COVERS.find(x => x.id === album?.theme?.cover)
-  return c ? { backgroundColor: c.color } : undefined
+  const t = COVER_TEXTURES.find(x => x.id === album?.theme?.texture)
+  if (!c && !t) return undefined
+  return {
+    ...(c ? { backgroundColor: c.color } : {}),
+    ...(t ? { backgroundImage: t.image, backgroundSize: t.size || 'auto' } : {}),
+  }
 }
 
 /** Paper for a new page in this album. */

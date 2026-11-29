@@ -88,6 +88,19 @@ service cloud.firestore {
           || (isContributor(albumId) && resource.data.get('createdBy', '') == me());
       }
 
+      // Fingerprints of photos already uploaded to this album, so the same
+      // photo isn't stored twice. Written once by whoever can add pages.
+      match /photos/{hash} {
+        allow read: if canView(albumId);
+        allow create: if (canEditAll(albumId) || isContributor(albumId))
+          && hash.matches('^[0-9a-f]{64}$')
+          && request.resource.data.keys().hasOnly(['url', 'path', 'createdBy', 'createdAt'])
+          && request.resource.data.url is string
+          && request.resource.data.url.matches('^https://res[.]cloudinary[.]com/.*')
+          && request.resource.data.createdBy == me();
+        allow delete: if isOwner(albumId);
+      }
+
       match /members/{uid} {
         // The owner sees everyone it's shared with; a member sees only their own entry.
         allow read: if isOwner(albumId) || (signedIn() && uid == me());
