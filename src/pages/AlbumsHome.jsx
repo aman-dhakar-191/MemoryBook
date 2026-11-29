@@ -1,24 +1,68 @@
 import { useState, useEffect, useRef } from 'react'
-import { getAlbums, createAlbum } from '../firebase/firestore'
+import { getAlbums, getMyAlbums, getUnclaimedAlbums, claimAlbums, createAlbum } from '../firebase/firestore'
+import { useAuth, signOut } from '../firebase/auth'
 import AlbumCard from '../components/AlbumCard'
+import SignInButton from '../components/SignInButton'
+import SignInScreen from './SignInScreen'
 import Icon from '../ui/Icon'
 
 export default function AlbumsHome({ onOpen }) {
+  const { user } = useAuth()
+  const uid = user?.uid || null
   const [albums, setAlbums] = useState([])
+  const [shared, setShared] = useState([])
+  const [unclaimed, setUnclaimed] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [needSignIn, setNeedSignIn] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [claiming, setClaiming] = useState(false)
+  const [claimError, setClaimError] = useState(null)
 
-  function load() {
+  async function load() {
     setLoading(true)
     setLoadError(null)
-    getAlbums()
-      .then(setAlbums)
-      .catch(() => setLoadError("Couldn't load your albums. Check your connection and try again."))
-      .finally(() => setLoading(false))
+    setNeedSignIn(false)
+    try {
+      if (!uid) {
+        // Signed out: this only works while the database is still open.
+        try {
+          setAlbums(await getAlbums())
+        } catch {
+          setNeedSignIn(true)
+        }
+        setShared([]); setUnclaimed([])
+      } else {
+        const [mine, old] = await Promise.all([getMyAlbums(uid), getUnclaimedAlbums()])
+        setAlbums(mine.owned)
+        setShared(mine.shared)
+        setUnclaimed(old || [])
+      }
+    } catch {
+      setLoadError("Couldn't load your albums. Check your connection and try again.")
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(load, [])
+  useEffect(() => { load() }, [uid])
+
+  async function claim() {
+    setClaiming(true); setClaimError(null)
+    try {
+      await claimAlbums(unclaimed.map(a => a.id), uid)
+      setAlbums(prev => [...unclaimed.map(a => ({ ...a, ownerId: uid })), ...prev])
+      setUnclaimed([])
+    } catch {
+      setClaimError("Couldn't make them yours. Try again.")
+    } finally {
+      setClaiming(false)
+    }
+  }
+
+  if (needSignIn) {
+    return <SignInScreen body="Sign in to see your albums and the ones shared with you." />
+  }
 
   return (
     <div className="min-h-[100dvh] bg-paper-100">
@@ -32,14 +76,44 @@ export default function AlbumsHome({ onOpen }) {
               MemoryBook
             </h1>
           </div>
-          <button type="button" onClick={() => setCreating(true)} className="btn btn-md btn-primary px-4 sm:px-5">
-            <Icon name="plus" size={18} />
-            <span>New album</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setCreating(true)} className="btn btn-md btn-primary px-4 sm:px-5">
+              <Icon name="plus" size={18} />
+              <span>New album</span>
+            </button>
+            {user && <AccountButton user={user} />}
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-8 sm:pt-10" style={{ paddingBottom: 'max(4rem, env(safe-area-inset-bottom))' }}>
+        {!loading && !uid && (
+          <div className="mb-8 flex flex-col items-start gap-3 rounded-2xl border border-paper-300 bg-paper-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold text-ink-900">Sign in to keep your albums private</p>
+              <p className="mt-0.5 text-sm text-ink-500">Then only you, and people you invite, can open them.</p>
+            </div>
+            <SignInButton label="Sign in" className="btn-md" />
+          </div>
+        )}
+
+        {!loading && uid && unclaimed.length > 0 && (
+          <div className="mb-8 rounded-2xl border border-brass-400/40 bg-brass-300/15 p-4">
+            <p className="font-semibold text-ink-900">
+              {unclaimed.length} {unclaimed.length === 1 ? 'album was' : 'albums were'} made before sign-in
+            </p>
+            <p className="mt-0.5 text-sm text-ink-500">
+              Make {unclaimed.length === 1 ? 'it' : 'them'} yours so only you, and people you invite, can open {unclaimed.length === 1 ? 'it' : 'them'}:{' '}
+              {unclaimed.map(a => a.title).join(', ')}.
+            </p>
+            {claimError && <p className="mt-2 text-sm text-danger-600" role="alert">{claimError}</p>}
+            <button type="button" onClick={claim} disabled={claiming} className="btn btn-md btn-primary mt-3">
+              <Icon name="check" size={18} />
+              {claiming ? 'Saving…' : unclaimed.length === 1 ? 'Make it mine' : 'Make them mine'}
+            </button>
+          </div>
+        )}
+
         {!loading && !loadError && albums.length > 0 && (
           <div className="mb-6 flex items-baseline justify-between sm:mb-8">
             <h2 className="font-display text-xl font-semibold text-ink-900 sm:text-2xl">Your shelf</h2>
@@ -63,16 +137,41 @@ export default function AlbumsHome({ onOpen }) {
             <p className="text-ink-700">{loadError}</p>
             <button type="button" onClick={load} className="btn btn-md btn-quiet mt-5">Try again</button>
           </div>
-        ) : albums.length === 0 ? (
+        ) : albums.length === 0 && shared.length === 0 && unclaimed.length === 0 ? (
           <EmptyShelf onCreate={() => setCreating(true)} />
         ) : (
-          <ul className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 sm:gap-x-8 sm:gap-y-10 md:grid-cols-4 lg:grid-cols-5">
-            {albums.map(a => (
-              <li key={a.id}>
-                <AlbumCard album={a} onClick={() => onOpen(a)} />
-              </li>
-            ))}
-          </ul>
+          <>
+            {albums.length > 0 && (
+              <ul className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 sm:gap-x-8 sm:gap-y-10 md:grid-cols-4 lg:grid-cols-5">
+                {albums.map(a => (
+                  <li key={a.id}>
+                    <AlbumCard album={a} onClick={() => onOpen(a)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {unclaimed.length > 0 && (
+              <ul className="mt-8 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 sm:gap-x-8 sm:gap-y-10 md:grid-cols-4 lg:grid-cols-5">
+                {unclaimed.map(a => (
+                  <li key={a.id}>
+                    <AlbumCard album={a} onClick={() => onOpen(a)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {shared.length > 0 && (
+              <section className="mt-12">
+                <h2 className="mb-6 font-display text-xl font-semibold text-ink-900 sm:text-2xl">Shared with you</h2>
+                <ul className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 sm:gap-x-8 sm:gap-y-10 md:grid-cols-4 lg:grid-cols-5">
+                  {shared.map(a => (
+                    <li key={a.id}>
+                      <AlbumCard album={a} onClick={() => onOpen(a)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
         )}
       </main>
 
@@ -84,6 +183,36 @@ export default function AlbumsHome({ onOpen }) {
             setCreating(false)
           }}
         />
+      )}
+    </div>
+  )
+}
+
+function AccountButton({ user }) {
+  const [open, setOpen] = useState(false)
+  const initial = (user.displayName || user.email || '?').trim()[0]?.toUpperCase()
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setOpen(v => !v)} aria-label="Account" aria-haspopup="menu" aria-expanded={open}
+        className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-paper-300 bg-paper-200 text-sm font-semibold text-ink-700">
+        {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : initial}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div role="menu" className="absolute right-0 top-12 z-20 w-60 overflow-hidden rounded-2xl border border-paper-300 bg-paper-50 py-1.5 shadow-lift animate-pop-in motion-reduce:animate-none">
+            <div className="px-4 py-2.5">
+              <p className="truncate text-sm font-semibold text-ink-900">{user.displayName || 'Signed in'}</p>
+              {user.email && <p className="truncate text-xs text-ink-500">{user.email}</p>}
+            </div>
+            <div className="mx-4 my-1 h-px bg-paper-300" />
+            <button role="menuitem" type="button" onClick={() => { setOpen(false); signOut() }}
+              className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-ink-900 hover:bg-paper-200/60">
+              <Icon name="logout" size={18} />
+              Sign out
+            </button>
+          </div>
+        </>
       )}
     </div>
   )

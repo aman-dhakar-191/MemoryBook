@@ -1,0 +1,123 @@
+// Tests for firestore.rules against the Firestore emulator.
+// Run from a folder with firebase-tools, @firebase/rules-unit-testing and firebase installed:
+//   npx firebase emulators:exec --only firestore --project demo-memorybook \
+//     "node tests/firestore-rules.test.mjs firestore.rules"
+// (the emulator must listen on port 8085, see the "emulators" block in firebase.json)
+import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, collection, query, where, getDocs, arrayUnion, arrayRemove } from 'firebase/firestore'
+import { readFileSync } from 'fs'
+
+const env = await initializeTestEnvironment({
+  projectId: 'demo-memorybook',
+  firestore: { rules: readFileSync(process.argv[2], 'utf8'), host: '127.0.0.1', port: 8085 },
+})
+let pass = 0, fail = 0
+async function t(name, p) {
+  try { await p; pass++; console.log('ok  ', name) } catch (e) { fail++; console.log('FAIL', name, e.message?.slice(0, 160)) }
+}
+const db = u => (u ? env.authenticatedContext(u).firestore() : env.unauthenticatedContext().firestore())
+const owner = db('owner'), ed = db('ed'), con = db('con'), vw = db('vw'), stranger = db('stranger'), anon = db(null)
+
+await env.withSecurityRulesDisabled(async ctx => {
+  const d = ctx.firestore()
+  await setDoc(doc(d, 'albums/A'), { title: 'A', ownerId: 'owner', memberIds: [], linkView: false })
+  await setDoc(doc(d, 'albums/A/pages/p1'), { order: 0, elements: [] })
+  await setDoc(doc(d, 'albums/A/invites/editcode123456789'), { role: 'editor' })
+  await setDoc(doc(d, 'albums/A/invites/contribcode1234567'), { role: 'contributor' })
+  await setDoc(doc(d, 'albums/A/invites/viewcode123456789x'), { role: 'viewer' })
+  await setDoc(doc(d, 'albums/Legacy'), { title: 'old' })
+})
+
+function join(fs, uid, code, role) {
+  const b = writeBatch(fs)
+  b.set(doc(fs, `albums/A/members/${uid}`), { role, code, name: uid, photo: null })
+  b.update(doc(fs, 'albums/A'), { memberIds: arrayUnion(uid) })
+  return b.commit()
+}
+
+// Before anyone joins
+await t('owner reads album', assertSucceeds(getDoc(doc(owner, 'albums/A'))))
+await t('stranger cannot read private album', assertFails(getDoc(doc(stranger, 'albums/A'))))
+await t('signed-out cannot read private album', assertFails(getDoc(doc(anon, 'albums/A'))))
+await t('stranger cannot read pages', assertFails(getDocs(collection(stranger, 'albums/A/pages'))))
+await t('nobody can read a legacy album with no owner', assertFails(getDoc(doc(stranger, 'albums/Legacy'))))
+await t('nobody can claim a legacy album', assertFails(updateDoc(doc(stranger, 'albums/Legacy'), { ownerId: 'stranger' })))
+await t('stranger cannot read invites', assertFails(getDoc(doc(stranger, 'albums/A/invites/editcode123456789'))))
+await t('owner reads invites', assertSucceeds(getDocs(collection(owner, 'albums/A/invites'))))
+await t('stranger cannot join with a made-up code', assertFails(join(stranger, 'stranger', 'nope-nope-nope-nope', 'editor')))
+await t('stranger cannot join as editor with the contributor code', assertFails(join(stranger, 'stranger', 'contribcode1234567', 'editor')))
+await t('stranger cannot make a member doc without joining memberIds', assertFails(setDoc(doc(stranger, 'albums/A/members/stranger'), { role: 'viewer', code: 'viewcode123456789x' })))
+await t('stranger cannot add someone else', assertFails(join(stranger, 'ed', 'editcode123456789', 'editor')))
+await t('stranger cannot take over the album', assertFails(updateDoc(doc(stranger, 'albums/A'), { ownerId: 'stranger' })))
+
+// Joining
+await t('editor joins with the editor code', assertSucceeds(join(ed, 'ed', 'editcode123456789', 'editor')))
+await t('contributor joins', assertSucceeds(join(con, 'con', 'contribcode1234567', 'contributor')))
+await t('viewer joins', assertSucceeds(join(vw, 'vw', 'viewcode123456789x', 'viewer')))
+await t('viewer cannot rejoin as editor', assertFails(join(vw, 'vw', 'editcode123456789', 'editor')))
+await t('viewer cannot read the editor member doc', assertFails(getDoc(doc(vw, 'albums/A/members/ed'))))
+await t('viewer reads own member doc', assertSucceeds(getDoc(doc(vw, 'albums/A/members/vw'))))
+await t('viewer cannot raise own role', assertFails(updateDoc(doc(vw, 'albums/A/members/vw'), { role: 'editor' })))
+
+// Lists on the home screen
+await t('owner lists own albums', assertSucceeds(getDocs(query(collection(owner, 'albums'), where('ownerId', '==', 'owner')))))
+await t('member lists shared albums', assertSucceeds(getDocs(query(collection(ed, 'albums'), where('memberIds', 'array-contains', 'ed')))))
+await t('nobody lists every album', assertFails(getDocs(collection(stranger, 'albums'))))
+
+// Viewer
+await t('viewer reads album', assertSucceeds(getDoc(doc(vw, 'albums/A'))))
+await t('viewer reads pages', assertSucceeds(getDocs(collection(vw, 'albums/A/pages'))))
+await t('viewer cannot edit a page', assertFails(updateDoc(doc(vw, 'albums/A/pages/p1'), { elements: [1] })))
+await t('viewer cannot add a page', assertFails(setDoc(doc(vw, 'albums/A/pages/v1'), { order: 9, createdBy: 'vw' })))
+await t('viewer cannot rename album', assertFails(updateDoc(doc(vw, 'albums/A'), { title: 'x' })))
+
+// Contributor
+await t('contributor adds own page', assertSucceeds(setDoc(doc(con, 'albums/A/pages/c1'), { order: 5, elements: [], createdBy: 'con' })))
+await t('contributor cannot add page as someone else', assertFails(setDoc(doc(con, 'albums/A/pages/c2'), { order: 6, createdBy: 'owner' })))
+await t('contributor edits own page', assertSucceeds(updateDoc(doc(con, 'albums/A/pages/c1'), { elements: [1] })))
+await t('contributor cannot edit the owner page', assertFails(updateDoc(doc(con, 'albums/A/pages/p1'), { elements: [1] })))
+await t('contributor cannot delete the owner page', assertFails(deleteDoc(doc(con, 'albums/A/pages/p1'))))
+await t('contributor cannot give away own page', assertFails(updateDoc(doc(con, 'albums/A/pages/c1'), { createdBy: 'owner' })))
+await t('contributor cannot rename album', assertFails(updateDoc(doc(con, 'albums/A'), { title: 'x' })))
+
+// Editor
+await t('editor edits the owner page', assertSucceeds(updateDoc(doc(ed, 'albums/A/pages/p1'), { elements: [2] })))
+await t('editor edits the contributor page', assertSucceeds(updateDoc(doc(ed, 'albums/A/pages/c1'), { elements: [3] })))
+await t('editor adds a page', assertSucceeds(setDoc(doc(ed, 'albums/A/pages/e1'), { order: 7, createdBy: 'ed' })))
+await t('editor renames album', assertSucceeds(updateDoc(doc(ed, 'albums/A'), { title: 'New name' })))
+await t('editor cannot turn on the public link', assertFails(updateDoc(doc(ed, 'albums/A'), { linkView: true })))
+await t('editor cannot add members', assertFails(updateDoc(doc(ed, 'albums/A'), { memberIds: arrayUnion('stranger') })))
+await t('editor cannot read invites', assertFails(getDocs(collection(ed, 'albums/A/invites'))))
+await t('editor cannot delete album', assertFails(deleteDoc(doc(ed, 'albums/A'))))
+await t('editor cannot change roles', assertFails(updateDoc(doc(ed, 'albums/A/members/con'), { role: 'editor' })))
+
+// Public link
+await t('owner turns on the public link', assertSucceeds(updateDoc(doc(owner, 'albums/A'), { linkView: true })))
+await t('signed-out reads album with link on', assertSucceeds(getDoc(doc(anon, 'albums/A'))))
+await t('signed-out reads pages with link on', assertSucceeds(getDocs(collection(anon, 'albums/A/pages'))))
+await t('signed-out cannot edit with link on', assertFails(updateDoc(doc(anon, 'albums/A/pages/p1'), { elements: [] })))
+await t('stranger cannot edit with link on', assertFails(updateDoc(doc(stranger, 'albums/A/pages/p1'), { elements: [] })))
+await t('owner turns off the public link', assertSucceeds(updateDoc(doc(owner, 'albums/A'), { linkView: false })))
+await t('signed-out cannot read after link off', assertFails(getDoc(doc(anon, 'albums/A'))))
+
+// Owner changes and removes people
+await t('owner makes contributor an editor', assertSucceeds(updateDoc(doc(owner, 'albums/A/members/con'), { role: 'editor' })))
+await t('now con can edit the owner page', assertSucceeds(updateDoc(doc(con, 'albums/A/pages/p1'), { elements: [4] })))
+await t('owner cannot set a made-up role', assertFails(updateDoc(doc(owner, 'albums/A/members/con'), { role: 'owner' })))
+await t('owner removes editor', assertSucceeds((() => { const b = writeBatch(owner); b.delete(doc(owner, 'albums/A/members/ed')); b.update(doc(owner, 'albums/A'), { memberIds: arrayRemove('ed') }); return b.commit() })()))
+await t('removed editor cannot edit', assertFails(updateDoc(doc(ed, 'albums/A/pages/p1'), { elements: [] })))
+await t('removed editor cannot read', assertFails(getDoc(doc(ed, 'albums/A'))))
+await t('viewer leaves', assertSucceeds((() => { const b = writeBatch(vw); b.delete(doc(vw, 'albums/A/members/vw')); b.update(doc(vw, 'albums/A'), { memberIds: arrayRemove('vw') }); return b.commit() })()))
+await t('owner revokes an invite', assertSucceeds(deleteDoc(doc(owner, 'albums/A/invites/editcode123456789'))))
+await t('revoked invite no longer works', assertFails(join(stranger, 'stranger', 'editcode123456789', 'editor')))
+
+// New albums
+await t('signed-in user creates own album', assertSucceeds(setDoc(doc(stranger, 'albums/S'), { title: 'S', ownerId: 'stranger', memberIds: [] })))
+await t('cannot create an album for someone else', assertFails(setDoc(doc(stranger, 'albums/S2'), { title: 'S', ownerId: 'owner', memberIds: [] })))
+await t('signed-out cannot create', assertFails(setDoc(doc(anon, 'albums/S3'), { title: 'S', ownerId: 'x' })))
+await t('cannot create with members already in it', assertFails(setDoc(doc(stranger, 'albums/S4'), { title: 'S', ownerId: 'stranger', memberIds: ['x'] })))
+await t('owner can delete own album', assertSucceeds(deleteDoc(doc(stranger, 'albums/S'))))
+
+console.log(`\n${pass} passed, ${fail} failed`)
+await env.cleanup()
+process.exit(fail ? 1 : 0)

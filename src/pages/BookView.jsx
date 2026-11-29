@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react'
 import HTMLFlipBook from 'react-pageflip'
 import { useDropzone } from 'react-dropzone'
-import { subscribePages, addPage, updateAlbum, deleteAlbumWithPages } from '../firebase/firestore'
+import { subscribePages, addPage, updateAlbum, deleteAlbumWithPages, leaveAlbum, canEditAll, canAddPages, canEditPage } from '../firebase/firestore'
 import { uploadPhoto } from '../firebase/storage'
 import BookPage from '../components/BookPage'
 import PageEditor from './PageEditor'
@@ -9,6 +9,7 @@ import Icon from '../ui/Icon'
 import Dialog from '../ui/Dialog'
 import { paperCss } from '../lib/look'
 import AutoArrange from '../components/AutoArrange'
+import ShareSheet from '../components/ShareSheet'
 
 // Page content is authored on a fixed 460×640 canvas (saved element coordinates
 // depend on it). The book itself is sized to the screen and the content is scaled.
@@ -35,7 +36,14 @@ function fitBook(w, h) {
   return { spread: useSpread, pageW, pageH: Math.round(pageW / RATIO) }
 }
 
-export default function BookView({ album, onBack, onAlbumUpdate, initialEditPageId, initialPageIndex = 0, onEditorPageCleared }) {
+export default function BookView({ album, role = 'legacy', uid = null, onBack, onAlbumUpdate, initialEditPageId, initialPageIndex = 0, onEditorPageCleared }) {
+  const editAll = canEditAll(role)
+  const addOk = canAddPages(role)
+  const isOwner = role === 'owner' || role === 'legacy'
+  const isMember = role === 'viewer' || role === 'contributor' || role === 'editor'
+  const viewOnly = !addOk
+  const [shareOpen, setShareOpen] = useState(false)
+  const [confirmLeave, setConfirmLeave] = useState(false)
   const bookRef = useRef()
   const [pages, setPages] = useState([])
   const [loading, setLoading] = useState(true)
@@ -83,7 +91,7 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
       // Restore editor state from URL
       if (pendingEditPageIdRef.current) {
         const page = pages.find(p => p.id === pendingEditPageIdRef.current)
-        if (page) {
+        if (page && canEditPage(role, page, uid)) {
           openPageEditor(page, pages)
           pendingEditPageIdRef.current = null
           onEditorPageCleared?.()
@@ -283,8 +291,11 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
             </h1>
             <p className="text-2xs uppercase tracking-[.14em] text-paper-300/55">
               {loading ? 'Loading…' : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}`}
+              {viewOnly && ' · View only'}
+              {role === 'contributor' && ' · You can add pages'}
             </p>
           </div>
+          {addOk && (
           <div className="relative">
             <button type="button" onClick={() => setAddOpen(v => !v)} className="btn btn-sm btn-brass px-3.5" aria-label="Add pages" aria-haspopup="menu" aria-expanded={addOpen}>
               <Icon name="plus" size={18} />
@@ -311,6 +322,13 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
               </>
             )}
           </div>
+          )}
+          {role === 'owner' && (
+            <button type="button" onClick={() => setShareOpen(true)} className="icon-btn btn-ghost-dark" aria-label="Share album">
+              <Icon name="share" size={21} />
+            </button>
+          )}
+          {(editAll || isMember) && (
           <div className="relative">
             <button
               type="button"
@@ -326,6 +344,7 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
                 <div role="menu" className="absolute right-0 top-12 z-20 w-56 overflow-hidden rounded-2xl border border-white/10 bg-night-700 py-1.5 shadow-float animate-pop-in motion-reduce:animate-none">
+                  {editAll && (
                   <button
                     role="menuitem"
                     type="button"
@@ -336,7 +355,16 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                     <Icon name="image" size={18} className="text-brass-300" />
                     {uploadingCover ? 'Uploading cover…' : coverUrl ? 'Change cover photo' : 'Set cover photo'}
                   </button>
-                  <div className="mx-4 my-1 h-px bg-white/10" />
+                  )}
+                  {role === 'owner' && (
+                    <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setShareOpen(true) }}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-paper-100 hover:bg-white/5">
+                      <Icon name="users" size={18} className="text-brass-300" />
+                      Share and people
+                    </button>
+                  )}
+                  {editAll && (isOwner || isMember) && <div className="mx-4 my-1 h-px bg-white/10" />}
+                  {isOwner && (
                   <button
                     role="menuitem"
                     type="button"
@@ -346,10 +374,19 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                     <Icon name="trash" size={18} />
                     Delete album
                   </button>
+                  )}
+                  {isMember && (
+                    <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setConfirmLeave(true) }}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-danger-400 hover:bg-white/5">
+                      <Icon name="logout" size={18} />
+                      Leave album
+                    </button>
+                  )}
                 </div>
               </>
             )}
           </div>
+          )}
         </div>
         {(deleteError || uploadingCover || notice) && (
           <div role="status" className={`px-4 pb-2 text-xs ${deleteError ? 'text-danger-400' : 'text-brass-300/80'}`}>
@@ -403,7 +440,7 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                       {album.title}
                     </h2>
                     <span className="mt-5 h-px w-12 bg-brass-400/60" />
-                    <button
+                    {editAll && <button
                       type="button"
                       onClick={openCoverPicker}
                       disabled={uploadingCover}
@@ -411,7 +448,7 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                     >
                       <Icon name="camera" size={16} />
                       {uploadingCover ? 'Uploading…' : 'Add cover photo'}
-                    </button>
+                    </button>}
                   </div>
                 )}
               </FlipPage>
@@ -423,7 +460,8 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                       <Icon name="images" size={26} />
                     </div>
                     <p className="font-display text-xl font-semibold text-ink-900">A blank book</p>
-                    <p className="mt-1.5 text-sm text-ink-500">Add your first page to start filling it with photos.</p>
+                    <p className="mt-1.5 text-sm text-ink-500">{addOk ? 'Add your first page to start filling it with photos.' : 'No pages yet.'}</p>
+                    {addOk && <>
                     <button type="button" onClick={() => setArrangeOpen(true)} className="btn btn-md btn-primary mt-6">
                       <Icon name="wand" size={18} />
                       Auto-arrange photos
@@ -432,6 +470,7 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                       <Icon name="plus" size={16} />
                       Blank page
                     </button>
+                    </>}
                   </div>
                 </FlipPage>
               ) : (
@@ -516,7 +555,7 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                     <span className="text-paper-300/45"> / {pages.length}</span>
                   )}
                 </button>
-                {currentPageObj && (
+                {currentPageObj && canEditPage(role, currentPageObj, uid) && (
                   <button type="button" onClick={() => openPageEditor(currentPageObj)} className="btn btn-sm btn-brass">
                     <Icon name="pencil" size={16} />
                     Edit
@@ -549,6 +588,27 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
             setTimeout(() => setNotice(null), 6000)
             setPendingFlip({ index: firstIndex, needPages: firstIndex - 1 + made })
           }}
+        />
+      )}
+
+      {shareOpen && (
+        <ShareSheet album={album} onClose={() => setShareOpen(false)} onAlbumUpdate={onAlbumUpdate} />
+      )}
+
+      {confirmLeave && (
+        <Dialog
+          title={`Leave “${album.title}”?`}
+          body="It'll disappear from your albums. You'd need a new invite to come back."
+          icon={<Icon name="logout" size={22} />}
+          onClose={() => setConfirmLeave(false)}
+          actions={
+            <>
+              <button type="button" onClick={() => setConfirmLeave(false)} className="btn btn-lg btn-outline-dark flex-1">Stay</button>
+              <button type="button" className="btn btn-lg btn-danger flex-1" onClick={async () => {
+                try { await leaveAlbum(album.id, uid); onBack() } catch { setDeleteError("Couldn't leave the album. Try again."); setConfirmLeave(false) }
+              }}>Leave</button>
+            </>
+          }
         />
       )}
 
