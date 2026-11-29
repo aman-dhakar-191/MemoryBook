@@ -50,6 +50,7 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
   const [addOpen, setAddOpen] = useState(false)
   const [arrangeOpen, setArrangeOpen] = useState(false)
   const [notice, setNotice] = useState(null)
+  const [pendingFlip, setPendingFlip] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState(null)
@@ -168,6 +169,16 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [editingPage])
+
+  // After auto-arrange, open the book on the first new page once those pages are in.
+  useEffect(() => {
+    if (!pendingFlip || pages.length < pendingFlip.needPages) return
+    const t = setTimeout(() => {
+      bookRef.current?.pageFlip().flip(pendingFlip.index)
+      setPendingFlip(null)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [pages.length, pendingFlip])
 
   async function handleDeleteAlbum() {
     setDeleting(true)
@@ -536,7 +547,7 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
             setArrangeOpen(false)
             setNotice(`Added ${made} ${made === 1 ? 'page' : 'pages'}${failed ? `. ${failed} ${failed === 1 ? 'photo' : 'photos'} didn't upload` : ''}.`)
             setTimeout(() => setNotice(null), 6000)
-            setTimeout(() => bookRef.current?.pageFlip().flip(firstIndex), 400)
+            setPendingFlip({ index: firstIndex, needPages: firstIndex - 1 + made })
           }}
         />
       )}

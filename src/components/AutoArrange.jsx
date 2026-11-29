@@ -142,7 +142,7 @@ export default function AutoArrange({ album, startOrder, onClose, onDone }) {
   return (
     <Sheet
       title="Auto-arrange photos"
-      subtitle={photos.length ? `${photos.length} photos make ${plan.length} ${plan.length === 1 ? 'page' : 'pages'}` : 'Pick lots of photos and they’re laid out across new pages.'}
+      subtitle={photos.length ? `${photos.length} ${photos.length === 1 ? 'photo makes' : 'photos make'} ${plan.length} ${plan.length === 1 ? 'page' : 'pages'}` : 'Pick lots of photos and they’re laid out across new pages.'}
       onClose={working ? undefined : onClose}
       className="max-h-[92dvh] overflow-y-auto"
     >
