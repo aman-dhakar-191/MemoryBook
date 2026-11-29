@@ -82,8 +82,8 @@ export default function App() {
 
   if (restoring) {
     return (
-      <div style={{ height: '100dvh', background: '#0f0f0f', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <p style={{ color: '#444', fontSize: 13 }}>Loading…</p>
+      <div className="reading-room flex h-[100dvh] flex-col items-center justify-center gap-4" role="status" aria-label="Loading">
+        <div className="h-10 w-10 animate-spin rounded-full border-2 border-brass-400/25 border-t-brass-300 motion-reduce:animate-none" />
       </div>
     )
   }

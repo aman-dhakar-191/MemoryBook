@@ -1,4 +1,4 @@
-const CACHE = 'memorybook-v1'
+const CACHE = 'memorybook-v2'
 
 self.addEventListener('install', e => {
   self.skipWaiting()
@@ -19,10 +19,25 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return
   const url = new URL(e.request.url)
   if (url.origin !== location.origin) return
+
+  // Pages: network first so a new release shows up right away; cache is the offline fallback.
+  if (e.request.mode === 'navigate') {
+    e.respondWith(
+      fetch(e.request)
+        .then(res => {
+          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put('/index.html', copy)) }
+          return res
+        })
+        .catch(() => caches.match('/index.html').then(r => r || caches.match('/')))
+    )
+    return
+  }
+
+  // Hashed assets, fonts, icons: cache first, refresh in the background.
   e.respondWith(
     caches.match(e.request).then(cached => {
       const fresh = fetch(e.request).then(res => {
-        if (res.ok) caches.open(CACHE).then(c => c.put(e.request, res.clone()))
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)) }
         return res
       })
       return cached || fresh

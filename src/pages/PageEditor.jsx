@@ -3,6 +3,9 @@ import { useDropzone } from 'react-dropzone'
 import { v4 as uuid } from 'uuid'
 import { updatePage } from '../firebase/firestore'
 import { uploadPhoto } from '../firebase/storage'
+import Icon from '../ui/Icon'
+import Sheet from '../ui/Sheet'
+import Dialog from '../ui/Dialog'
 
 const PAGE_W = 460
 const PAGE_H = 640
@@ -111,20 +114,27 @@ function getImageDimensions(url) {
 }
 
 function LayoutPreview({ slots }) {
-  const sx = 60 / PAGE_W, sy = 46 / PAGE_H
+  const W = 54, H = 75
+  const sx = W / PAGE_W, sy = H / PAGE_H
   return (
-    <svg width={60} height={46} style={{ display: 'block' }}>
-      <rect width={60} height={46} fill="#242424" rx={3} />
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }} aria-hidden="true">
+      <rect width={W} height={H} fill="#FDFAF4" rx={3} />
       {slots.map((s, i) => (
-        <rect key={i} x={s.x * sx} y={s.y * sy} width={s.w * sx} height={s.h * sy} fill="#5a5a5a" rx={1.5} />
+        <rect key={i} x={s.x * sx} y={s.y * sy} width={s.w * sx} height={s.h * sy} fill="#CDB38A" rx={1.5} />
       ))}
     </svg>
   )
 }
 
-const divider = <div style={{ width: 1, height: 18, background: 'rgba(255,255,255,0.18)', flexShrink: 0 }} />
+const TEXT_COLORS = ['#222222', '#4A3B30', '#8A3F22', '#C1964A', '#2F5D50', '#2B4C7E', '#B23B6E', '#FFFFFF']
 
-export default function PageEditor({ album, page, onSave, onCancel }) {
+const FRAME_LABELS = {
+  none: 'None', classic: 'Classic', polaroid: 'Polaroid', vintage: 'Vintage', rounded: 'Rounded',
+  gold: 'Gold', shadow: 'Shadow', thin: 'Thin', film: 'Film', double: 'Double', circle: 'Circle',
+  oval: 'Oval', arch: 'Arch', diamond: 'Diamond', hex: 'Hexagon', star: 'Star',
+}
+
+export default function PageEditor({ album, page, pageNumber, onSave, onCancel }) {
   const [elements, setElements] = useState(page.elements || [])
   const [background, setBackground] = useState(page.background || '#fffdf8')
   const [selectedId, setSelectedId] = useState(null)
@@ -133,13 +143,13 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
   const [uploadCount, setUploadCount] = useState({ done: 0, total: 0 })
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(null)
-  const [showLayouts, setShowLayouts] = useState(false)
-  const [showStickers, setShowStickers] = useState(false)
-  const [showBG, setShowBG] = useState(false)
+  // Which bottom sheet is open: 'layouts' | 'stickers' | 'bg' | 'frame' | 'filter' | 'arrange' | null
+  const [sheet, setSheet] = useState(null)
   const [showSavePrompt, setShowSavePrompt] = useState(false)
   const [scale, setScale] = useState(1)
 
   const canvasRef = useRef(null)
+  const stageRef = useRef(null)
   const placeholderInputRef = useRef(null)
   const placeholderTarget = useRef(null)
 
@@ -148,17 +158,27 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
   // Current gesture: { type:'drag'|'pinch'|'rot-handle'|'resize-handle', elId, ... }
   const gesture = useRef(null)
 
+  // Fit the 460×640 canvas into whatever space the stage has (width and height).
   useEffect(() => {
-    const update = () => setScale(Math.min(1, (window.innerWidth - 8) / PAGE_W))
+    const el = stageRef.current
+    if (!el) return
+    const update = () => {
+      const r = el.getBoundingClientRect()
+      const pad = r.width < 640 ? 20 : 48
+      const next = Math.max(0.35, Math.min(1.25, (r.width - pad) / PAGE_W, (r.height - pad) / PAGE_H))
+      setScale(prev => (Math.abs(prev - next) < 0.005 ? prev : next))
+    }
     update()
-    window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
   }, [])
 
   const selected = elements.find(e => e.id === selectedId)
   const textOverlayEl = elements.find(e => e.id === textOverlayId)
 
-  function closeSheets() { setShowLayouts(false); setShowStickers(false); setShowBG(false) }
+  function closeSheets() { setSheet(null) }
+  function toggleSheet(name) { setSheet(v => (v === name ? null : name)) }
   function deselect() { setSelectedId(null); setTextOverlayId(null); closeSheets() }
 
   function updateEl(id, patch) {
@@ -166,7 +186,7 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
   }
   function deleteSelected() {
     setElements(prev => prev.filter(e => e.id !== selectedId))
-    setSelectedId(null); setTextOverlayId(null)
+    setSelectedId(null); setTextOverlayId(null); setSheet(null)
   }
   function bringToFront() {
     setElements(prev => {
@@ -207,7 +227,7 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
         : { id: uuid(), type: 'placeholder', x: s.x, y: s.y, width: s.w, height: s.h, rotation: 0 }
     )
     setElements([...rest, ...newEls])
-    setSelectedId(null); setTextOverlayId(null); setShowLayouts(false)
+    setSelectedId(null); setTextOverlayId(null); setSheet(null)
   }
 
   async function handlePlaceholderFile(e) {
@@ -221,6 +241,8 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
       setElements(prev => prev.map(el =>
         el.id === id ? { ...el, type: 'photo', imageUrl: url, storagePath: path, frame: 'none', filter: 'none' } : el
       ))
+    } catch (err) {
+      setSaveError(`Photo failed to upload: ${err.message}`)
     } finally { setUploading(false); placeholderTarget.current = null }
   }
 
@@ -272,7 +294,7 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
   function addEmoji(emoji) {
     const el = { id: uuid(), type: 'emoji', content: emoji, x: 160, y: 220, width: 80, height: 80, rotation: 0 }
     setElements(prev => [...prev, el])
-    setSelectedId(el.id); setShowStickers(false)
+    setSelectedId(el.id); setSheet(null)
   }
 
   // Strip placeholder slots — they're edit-time UI only, not persistent data
@@ -314,7 +336,10 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
     try {
       const els = saveableElements()
       await updatePage(album.id, page.id, { elements: els, background })
+      savedStateRef.current = { elements: JSON.stringify(els), background }
       onSave()
+    } catch (err) {
+      setSaveError(`Save failed: ${err.message}`)
     } finally { setSaving(false) }
   }
 
@@ -528,195 +553,109 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
   }
 
   // ── Rotation handle position (in canvas coords) ────────────────────────────
-  function rotPos(el) {
+  function rotPos(el, size) {
     const rot = (el.rotation || 0) * Math.PI / 180
-    const dist = Math.max(el.width, el.height) / 2 + 32
+    const dist = Math.max(el.width, el.height) / 2 + size * 1.1
     return {
-      x: el.x + el.width / 2 + dist * Math.sin(rot) - 14,
-      y: el.y + el.height / 2 - dist * Math.cos(rot) - 14,
+      x: el.x + el.width / 2 + dist * Math.sin(rot) - size / 2,
+      y: el.y + el.height / 2 - dist * Math.cos(rot) - size / 2,
     }
   }
 
   // ── Delete button position — rotated top-right corner ─────────────────────
-  function deleteButtonPos(el) {
+  function deleteButtonPos(el, size) {
     const rot = (el.rotation || 0) * Math.PI / 180
     const cx = el.x + el.width / 2
     const cy = el.y + el.height / 2
     const dx = el.width / 2
     const dy = -el.height / 2
     return {
-      x: cx + dx * Math.cos(rot) - dy * Math.sin(rot) - 12,
-      y: cy + dx * Math.sin(rot) + dy * Math.cos(rot) - 12,
+      x: cx + dx * Math.cos(rot) - dy * Math.sin(rot) - size / 2,
+      y: cy + dx * Math.sin(rot) + dy * Math.cos(rot) - size / 2,
     }
   }
 
-  const sel = (s = {}) => ({ background: '#252525', color: 'white', border: '1px solid #333', borderRadius: 6, fontSize: 11, padding: '3px 5px', flexShrink: 0, ...s })
-  const btn = (s = {}) => ({ border: 'none', borderRadius: 6, fontSize: 12, padding: '5px 10px', cursor: 'pointer', flexShrink: 0, ...s })
+  const handleSize = 30 / scale
+  const deleteSize = 28 / scale
+  const cornerSize = 14 / scale
+  const pageLabel = pageNumber ? `Page ${pageNumber}` : 'Edit page'
+  const isPhoto = selected?.type === 'photo'
+  const hasTool = selected && selected.type !== 'placeholder'
 
   return (
-    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#0f0f0f' }}>
-      <input {...getInputProps()} />
-      <input ref={placeholderInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handlePlaceholderFile} />
+    <div className="flex h-[100dvh] flex-col bg-night-950 text-paper-100">
+      <input {...getInputProps()} aria-label="Add photos" />
+      <input ref={placeholderInputRef} type="file" accept="image/*" className="hidden" onChange={handlePlaceholderFile} aria-hidden="true" tabIndex={-1} />
 
-      {/* ── Toolbar ── */}
-      <div data-toolbar style={{ display: 'flex', alignItems: 'center', background: '#1a1a1a', borderBottom: '1px solid #2a2a2a', flexShrink: 0, minHeight: 44 }}>
-        <button onClick={handleBack} style={{ color: '#aaa', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', padding: '0 10px', flexShrink: 0, height: 44, display: 'flex', alignItems: 'center' }}>← Back</button>
-        <div style={{ width: 1, height: 24, background: 'rgba(255,255,255,0.18)', flexShrink: 0 }} />
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 7, overflowX: 'auto', padding: '0 10px', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
-          <button onClick={open} disabled={uploading} style={btn({ background: '#1d4ed8', color: 'white', opacity: uploading ? 0.6 : 1 })}>
-            {uploading ? `↑${uploadCount.done}/${uploadCount.total}` : '+ Photos'}
+      {/* ── Top bar ── */}
+      <header className="relative z-30 shrink-0 border-b border-white/[.06] bg-night-900 pt-safe">
+        <div className="flex h-14 items-center gap-1 px-1.5 sm:px-4">
+          <button type="button" onClick={handleBack} className="icon-btn btn-ghost-dark" aria-label="Back to album">
+            <Icon name="back" size={22} />
           </button>
-          <button onClick={addText} style={btn({ background: '#7c3aed', color: 'white' })}>+ Text</button>
-          {divider}
-          <button onClick={() => { setShowStickers(v => !v); setShowLayouts(false); setShowBG(false) }} style={btn({ background: '#b45309', color: 'white' })}>😊</button>
-          <button onClick={() => { setShowLayouts(v => !v); setShowStickers(false); setShowBG(false) }} style={btn({ background: '#0f766e', color: 'white' })}>⋎ Layout</button>
-          <button onClick={() => { setShowBG(v => !v); setShowLayouts(false); setShowStickers(false) }}
-            style={btn({ background: showBG ? '#4b5563' : '#374151', color: 'white', outline: showBG ? '2px solid #60a5fa' : 'none', outlineOffset: 1 })}>
-            🎨 BG
+          <div className="min-w-0 flex-1 px-1">
+            <p className="truncate font-display text-base font-semibold leading-tight text-paper-50">{pageLabel}</p>
+            <p className="truncate text-2xs uppercase tracking-[.14em] text-paper-300/50">{album.title}</p>
+          </div>
+          {uploading && (
+            <span className="mr-1 flex items-center gap-2 rounded-full bg-white/5 px-3 py-1.5 text-xs text-brass-200" role="status">
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brass-300/30 border-t-brass-300 motion-reduce:animate-none" />
+              {uploadCount.total > 1 ? `${uploadCount.done}/${uploadCount.total}` : 'Uploading'}
+            </span>
+          )}
+          <button type="button" onClick={handleSave} disabled={saving || uploading} className="btn btn-sm btn-brass px-4">
+            <Icon name="check" size={17} strokeWidth={2.25} />
+            {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
-        <div style={{ width: 1, height: 24, background: 'rgba(255,255,255,0.18)', flexShrink: 0 }} />
-        <button onClick={handleSave} disabled={saving}
-          style={{ background: '#16a34a', color: 'white', border: 'none', borderRadius: 0, fontSize: 13, fontWeight: 700, padding: '0 14px', cursor: 'pointer', height: 44, flexShrink: 0, opacity: saving ? 0.5 : 1 }}>
-          {saving ? '✓…' : 'Save'}
-        </button>
-      </div>
+      </header>
 
       {/* ── Error banner ── */}
       {saveError && (
-        <div style={{ background: '#7f1d1d', color: '#fecaca', padding: '10px 16px', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexShrink: 0 }}>
-          <span>⚠️ {saveError}</span>
-          <button onClick={handleSave} style={{ background: '#dc2626', color: '#fff', border: 'none', borderRadius: 4, padding: '3px 10px', fontSize: 12, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}>
-            Retry
+        <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-danger-500/30 bg-danger-600/20 px-4 py-2.5 text-sm text-danger-400">
+          <Icon name="alert" size={18} className="shrink-0" />
+          <span className="min-w-0 flex-1">{saveError}</span>
+          <button type="button" onClick={handleSave} className="btn btn-sm btn-danger h-8 px-3">Retry</button>
+          <button type="button" onClick={() => setSaveError(null)} className="icon-btn h-8 w-8 text-danger-400 hover:bg-white/5" aria-label="Dismiss">
+            <Icon name="close" size={16} />
           </button>
         </div>
       )}
 
-      {/* ── Backdrop ── */}
-      {(showLayouts || showStickers || showBG) && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,0.55)' }} onClick={closeSheets} />
-      )}
-
-      {/* ── Layout sheet ── */}
-      {showLayouts && (
-        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 100, background: '#1c1c1c', borderRadius: '16px 16px 0 0', padding: '12px 16px 32px' }}>
-          <div style={{ width: 36, height: 4, background: '#444', borderRadius: 2, margin: '0 auto 14px' }} />
-          <p style={{ color: '#555', fontSize: 11, marginBottom: 12, textAlign: 'center' }}>Photos rearranged — empty slots become placeholders</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
-            {LAYOUTS.map(l => (
-              <button key={l.id} onClick={() => applyLayout(l)}
-                style={{ background: 'none', border: '1px solid #333', borderRadius: 8, padding: 8, cursor: 'pointer', textAlign: 'center' }}>
-                <LayoutPreview slots={l.slots} />
-                <div style={{ color: '#aaa', fontSize: 10, marginTop: 5, lineHeight: 1.2 }}>{l.label}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── BG color sheet ── */}
-      {showBG && (
-        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 100, background: '#1c1c1c', borderRadius: '16px 16px 0 0', padding: '14px 20px max(28px, env(safe-area-inset-bottom))' }}>
-          <div style={{ width: 36, height: 4, background: '#444', borderRadius: 2, margin: '0 auto 14px' }} />
-          <p style={{ color: '#888', fontSize: 12, textAlign: 'center', marginBottom: 16 }}>Background</p>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
-            {BACKGROUNDS.map(bg => (
-              <button key={bg.color} title={bg.label}
-                onClick={() => { setBackground(bg.color); setShowBG(false) }}
-                style={{
-                  width: 48, height: 48, borderRadius: '50%', background: bg.color,
-                  border: background === bg.color ? '3px solid #60a5fa' : '3px solid #333',
-                  transform: background === bg.color ? 'scale(1.15)' : 'scale(1)',
-                  transition: 'all .15s', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
-                  WebkitTapHighlightColor: 'transparent',
-                }}
-              />
-            ))}
-          </div>
-          <p style={{ color: '#555', fontSize: 11, textAlign: 'center', marginTop: 12 }}>
-            {BACKGROUNDS.find(b => b.color === background)?.label}
-          </p>
-        </div>
-      )}
-
-      {/* ── Sticker sheet ── */}
-      {showStickers && (
-        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 100, background: '#1c1c1c', borderRadius: '16px 16px 0 0', padding: '12px 12px 32px', maxHeight: '52vh', overflowY: 'auto' }}>
-          <div style={{ width: 36, height: 4, background: '#444', borderRadius: 2, margin: '0 auto 12px' }} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 4 }}>
-            {STICKERS.map((emoji, i) => (
-              <button key={i} onClick={() => addEmoji(emoji)}
-                style={{ background: 'none', border: 'none', fontSize: 28, cursor: 'pointer', padding: '5px 0', borderRadius: 6, lineHeight: 1 }}>
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── Text editing overlay ── */}
-      {textOverlayEl && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 200, background: 'rgba(0,0,0,0.65)', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}
-          onClick={() => { if (Date.now() - overlayOpenTimeRef.current > 350) setTextOverlayId(null) }}>
-          <div style={{ background: '#1c1c1c', borderRadius: '16px 16px 0 0', padding: '14px 16px max(28px, env(safe-area-inset-bottom))' }}
-            onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              <span style={{ color: '#777', fontSize: 12, flexShrink: 0 }}>Style</span>
-              <select value={textOverlayEl.fontFamily} onChange={e => updateEl(textOverlayEl.id, { fontFamily: e.target.value })}
-                style={{ background: '#252525', color: 'white', border: '1px solid #333', borderRadius: 6, fontSize: 11, padding: '3px 5px', flex: 1, maxWidth: 130 }}>
-                {FONTS.map(f => <option key={f}>{f}</option>)}
-              </select>
-              <input type="number" value={textOverlayEl.fontSize} min={10} max={96}
-                onChange={e => updateEl(textOverlayEl.id, { fontSize: +e.target.value })}
-                style={{ background: '#252525', color: 'white', border: '1px solid #333', borderRadius: 6, fontSize: 11, padding: '3px 5px', width: 48 }} />
-              <input type="color" value={textOverlayEl.color}
-                onChange={e => updateEl(textOverlayEl.id, { color: e.target.value })}
-                style={{ width: 26, height: 26, border: 'none', cursor: 'pointer', borderRadius: 4, flexShrink: 0 }} />
-              <button onClick={() => setTextOverlayId(null)}
-                style={{ background: '#16a34a', color: 'white', border: 'none', borderRadius: 6, fontSize: 13, fontWeight: 700, padding: '5px 14px', cursor: 'pointer', flexShrink: 0 }}>
-                Done
-              </button>
-            </div>
-            <textarea
-              autoFocus
-              value={textOverlayEl.content}
-              onChange={e => updateEl(textOverlayEl.id, { content: e.target.value })}
-              placeholder="Type here…"
-              rows={5}
-              style={{
-                width: '100%', background: '#252525',
-                color: textOverlayEl.color, fontFamily: textOverlayEl.fontFamily,
-                fontSize: Math.max(textOverlayEl.fontSize, 16),
-                border: '1px solid #3a3a3a', borderRadius: 8,
-                padding: '10px 12px', resize: 'none', outline: 'none',
-                lineHeight: 1.6, boxSizing: 'border-box',
-              }}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* ── Canvas ── */}
-      <div
-        style={{ flex: 1, overflow: 'auto', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '12px 4px' }}
+      {/* ── Canvas stage ── */}
+      <main
+        ref={stageRef}
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto"
+        style={{ backgroundImage: 'radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px)', backgroundSize: '18px 18px' }}
         onClick={deselect}
       >
         {/* Wrapper sized to the scaled canvas so layout flow is correct */}
-        <div style={{ width: PAGE_W * scale, height: PAGE_H * scale, position: 'relative', flexShrink: 0 }}
-          onClick={e => e.stopPropagation()}>
-
+        <div
+          style={{ width: PAGE_W * scale, height: PAGE_H * scale, position: 'relative', flexShrink: 0 }}
+          className="my-auto"
+          onClick={e => e.stopPropagation()}
+        >
           {/* The actual canvas — rendered at PAGE_W×PAGE_H then CSS-scaled */}
           <div
             ref={canvasRef}
+            className="shadow-spread"
             style={{
               position: 'absolute',
               width: PAGE_W, height: PAGE_H,
               background,
               transform: `scale(${scale})`,
               transformOrigin: 'top left',
-              boxShadow: '0 20px 60px rgba(0,0,0,0.6)',
+              borderRadius: 2,
             }}
           >
+            {elements.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center" style={{ color: background === '#1e1e2e' ? '#8b8ba6' : '#b4a48e' }}>
+                <Icon name="images" size={44} strokeWidth={1.25} />
+                <p className="mt-4 font-display text-2xl font-semibold">Empty page</p>
+                <p className="mt-2 text-base">Add photos, text or a layout below</p>
+              </div>
+            )}
+
             {elements.map((el, index) => {
               const isSelected = selectedId === el.id
               const rot = el.rotation || 0
@@ -729,8 +668,8 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
                     width: el.width, height: el.height,
                     transform: rot ? `rotate(${rot}deg)` : undefined,
                     transformOrigin: 'center center',
-                    outline: isSelected ? '2px solid #60a5fa' : 'none',
-                    outlineOffset: 2,
+                    outline: isSelected ? `${2 / scale}px solid #D9B26A` : 'none',
+                    outlineOffset: 3 / scale,
                     zIndex: index + 1,
                     cursor: el.type === 'placeholder' ? 'pointer' : 'grab',
                     touchAction: 'none',
@@ -750,9 +689,9 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
                       style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: 'none' }} />
                   )}
                   {el.type === 'placeholder' && (
-                    <div style={{ width: '100%', height: '100%', border: '2px dashed #bbb', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.02)' }}>
-                      <div style={{ fontSize: 26, color: '#bbb', lineHeight: 1 }}>+</div>
-                      <div style={{ fontSize: 10, color: '#bbb', marginTop: 5 }}>Tap to add photo</div>
+                    <div style={{ width: '100%', height: '100%', border: '2px dashed #CDB38A', borderRadius: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'rgba(205,179,138,0.08)', color: '#A08A68' }}>
+                      <Icon name="plus" size={30} strokeWidth={1.5} />
+                      <div style={{ fontSize: 12, marginTop: 6, fontWeight: 500 }}>Tap to add photo</div>
                     </div>
                   )}
                   {el.type === 'emoji' && (
@@ -771,10 +710,10 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
                     <div key={corner}
                       style={{
                         position: 'absolute',
-                        left: corner.includes('e') ? el.width - 6 : -6,
-                        top: corner.includes('s') ? el.height - 6 : -6,
-                        width: 12, height: 12,
-                        background: 'white', border: '2px solid #60a5fa', borderRadius: '50%',
+                        left: corner.includes('e') ? el.width - cornerSize / 2 : -cornerSize / 2,
+                        top: corner.includes('s') ? el.height - cornerSize / 2 : -cornerSize / 2,
+                        width: cornerSize, height: cornerSize,
+                        background: 'white', border: `${2 / scale}px solid #D9B26A`, borderRadius: '50%',
                         zIndex: 10, touchAction: 'none',
                         cursor: `${corner}-resize`,
                       }}
@@ -791,135 +730,315 @@ export default function PageEditor({ album, page, onSave, onCancel }) {
               )
             })}
 
-            {/* Rotation handle — always visible when element is selected */}
-            {selected && selected.type !== 'placeholder' && (() => {
-              const { x, y } = rotPos(selected)
+            {/* Rotation handle */}
+            {hasTool && (() => {
+              const { x, y } = rotPos(selected, handleSize)
               return (
                 <div
+                  role="slider"
+                  aria-label="Rotate"
+                  aria-valuenow={selected.rotation || 0}
                   style={{
                     position: 'absolute', left: x, top: y,
-                    width: 28, height: 28, borderRadius: '50%',
-                    background: '#3b82f6', border: '2px solid white',
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
+                    width: handleSize, height: handleSize, borderRadius: '50%',
+                    background: '#D9B26A', border: `${2 / scale}px solid white`,
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.45)',
                     cursor: 'grab', zIndex: elements.length + 20,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 14, color: 'white', userSelect: 'none', touchAction: 'none',
+                    color: '#18120E', userSelect: 'none', touchAction: 'none',
                   }}
                   onPointerDown={e => rotDown(selected, e)}
                   onPointerMove={e => rotMove(e)}
                   onPointerUp={e => rotUp(e)}
                   onClick={e => e.stopPropagation()}
                 >
-                  ↻
+                  <Icon name="rotate" size={handleSize * 0.55} strokeWidth={2.25} />
                 </div>
               )
             })()}
 
-            {/* Delete button — red ✕ at rotated top-right corner */}
-            {selected && selected.type !== 'placeholder' && (() => {
-              const { x, y } = deleteButtonPos(selected)
+            {/* Delete button at rotated top-right corner */}
+            {hasTool && (() => {
+              const { x, y } = deleteButtonPos(selected, deleteSize)
               return (
-                <div
+                <button
+                  type="button"
+                  aria-label="Delete element"
                   style={{
                     position: 'absolute', left: x, top: y,
-                    width: 24, height: 24, borderRadius: '50%',
-                    background: '#ef4444', border: '2px solid white',
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
+                    width: deleteSize, height: deleteSize, borderRadius: '50%',
+                    background: '#D2533A', border: `${2 / scale}px solid white`,
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.45)',
                     cursor: 'pointer', zIndex: elements.length + 21,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 11, fontWeight: 700, color: 'white',
-                    userSelect: 'none', touchAction: 'none',
+                    color: 'white', userSelect: 'none', touchAction: 'none', padding: 0,
                   }}
                   onPointerDown={e => e.stopPropagation()}
                   onClick={e => { e.stopPropagation(); deleteSelected() }}
                 >
-                  ✕
-                </div>
+                  <Icon name="close" size={deleteSize * 0.5} strokeWidth={2.75} />
+                </button>
               )
             })()}
           </div>
         </div>
-      </div>
+      </main>
 
-      {/* ── Bottom element bar (shown when an element is selected) ── */}
-      {selected && selected.type !== 'placeholder' && (
-        <div style={{
-          flexShrink: 0,
-          background: '#1a1a1a',
-          borderTop: '1px solid #2a2a2a',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          padding: '0 8px',
-          paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
-          minHeight: 52,
-          overflowX: 'auto',
-          WebkitOverflowScrolling: 'touch',
-          scrollbarWidth: 'none',
-        }}>
-          {selected.type === 'photo' && (
-            <>
-              <select value={selected.frame || 'none'} onChange={e => updateEl(selected.id, { frame: e.target.value })} style={sel({ maxWidth: 90 })}>
-                {FRAMES.map(f => <option key={f} value={f}>{f}</option>)}
-              </select>
-              <select value={selected.filter || 'none'} onChange={e => updateEl(selected.id, { filter: e.target.value })} style={sel({ maxWidth: 80 })}>
-                {FILTERS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
-              </select>
-              {divider}
-            </>
-          )}
-          {selected.type === 'text' && (
-            <>
-              <button onClick={() => openTextOverlay(selected.id)} style={btn({ background: '#7c3aed', color: 'white' })}>✎ Edit</button>
-              <select value={selected.fontFamily} onChange={e => updateEl(selected.id, { fontFamily: e.target.value })} style={sel({ maxWidth: 110 })}>
-                {FONTS.map(f => <option key={f}>{f}</option>)}
-              </select>
-              <input type="number" value={selected.fontSize} min={10} max={96}
-                onChange={e => updateEl(selected.id, { fontSize: +e.target.value })}
-                style={sel({ width: 46 })} />
-              <input type="color" value={selected.color}
-                onChange={e => updateEl(selected.id, { color: e.target.value })}
-                style={{ width: 30, height: 30, border: 'none', cursor: 'pointer', borderRadius: 6, flexShrink: 0 }} />
-              {divider}
-            </>
-          )}
-          {selected.type === 'emoji' && divider}
-          <button onClick={sendToBack} title="Send to back"
-            style={{ background: 'none', border: '1px solid #333', borderRadius: 6, color: '#aaa', fontSize: 11, padding: '5px 7px', cursor: 'pointer', flexShrink: 0, WebkitTapHighlightColor: 'transparent' }}>⬇</button>
-          <button onClick={() => moveStep(-1)} title="Move back one"
-            style={{ background: 'none', border: '1px solid #333', borderRadius: 6, color: '#888', fontSize: 14, padding: '3px 7px', cursor: 'pointer', flexShrink: 0, WebkitTapHighlightColor: 'transparent' }}>↓</button>
-          <button onClick={() => moveStep(1)} title="Move forward one"
-            style={{ background: 'none', border: '1px solid #333', borderRadius: 6, color: '#888', fontSize: 14, padding: '3px 7px', cursor: 'pointer', flexShrink: 0, WebkitTapHighlightColor: 'transparent' }}>↑</button>
-          <button onClick={bringToFront} title="Bring to front"
-            style={{ background: 'none', border: '1px solid #333', borderRadius: 6, color: '#aaa', fontSize: 11, padding: '5px 7px', cursor: 'pointer', flexShrink: 0, WebkitTapHighlightColor: 'transparent' }}>⬆</button>
-          {divider}
-          <button onClick={deleteSelected}
-            style={{ background: '#7f1d1d', border: '1px solid #ef4444', borderRadius: 6, color: '#ef4444', fontSize: 12, fontWeight: 600, padding: '5px 12px', cursor: 'pointer', flexShrink: 0, WebkitTapHighlightColor: 'transparent' }}>
-            ✕ Delete
-          </button>
+      {/* ── Bottom dock ── */}
+      <nav aria-label="Editing tools" className="relative z-30 shrink-0 border-t border-white/[.06] bg-night-900 pb-safe">
+        {hasTool ? (
+          <div className="mx-auto flex max-w-2xl items-center gap-1 px-2 py-1.5">
+            <div className="hide-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+              {isPhoto && (
+                <>
+                  <DockButton icon="frame" label="Frame" active={sheet === 'frame'} onClick={() => toggleSheet('frame')} />
+                  <DockButton icon="filter" label="Filter" active={sheet === 'filter'} onClick={() => toggleSheet('filter')} />
+                </>
+              )}
+              {selected.type === 'text' && (
+                <DockButton icon="type" label="Edit text" onClick={() => openTextOverlay(selected.id)} />
+              )}
+              <DockButton icon="layers" label="Arrange" active={sheet === 'arrange'} onClick={() => toggleSheet('arrange')} />
+              <DockButton icon="trash" label="Delete" tone="danger" onClick={deleteSelected} />
+            </div>
+            <button type="button" onClick={deselect} className="btn btn-sm btn-outline-dark ml-1 shrink-0">Done</button>
+          </div>
+        ) : (
+          <div className="mx-auto flex max-w-2xl items-center justify-around gap-1 px-2 py-1.5">
+            <DockButton icon="images" label="Photos" primary onClick={open} disabled={uploading} />
+            <DockButton icon="type" label="Text" onClick={addText} />
+            <DockButton icon="smile" label="Stickers" active={sheet === 'stickers'} onClick={() => toggleSheet('stickers')} />
+            <DockButton icon="layout" label="Layout" active={sheet === 'layouts'} onClick={() => toggleSheet('layouts')} />
+            <DockButton icon="palette" label="Paper" active={sheet === 'bg'} onClick={() => toggleSheet('bg')} />
+          </div>
+        )}
+      </nav>
+
+      {/* ── Sheets ── */}
+      {sheet === 'layouts' && (
+        <Sheet title="Layouts" subtitle="Your photos move into the new slots. Empty slots become tap-to-add placeholders." onClose={closeSheets}>
+          <div className="grid max-h-[55vh] grid-cols-4 gap-2 overflow-y-auto px-4 pb-2 sm:grid-cols-5">
+            {LAYOUTS.map(l => (
+              <button key={l.id} type="button" onClick={() => applyLayout(l)}
+                className="flex flex-col items-center gap-2 rounded-2xl p-2 hover:bg-white/5 focus-visible:bg-white/5">
+                <span className="rounded-[4px] shadow-md ring-1 ring-black/20"><LayoutPreview slots={l.slots} /></span>
+                <span className="text-2xs leading-tight text-paper-300/80">{l.label}</span>
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'bg' && (
+        <Sheet title="Paper" onClose={closeSheets}>
+          <div className="flex flex-wrap justify-center gap-4 px-5 pb-3 pt-1">
+            {BACKGROUNDS.map(bg => {
+              const on = background === bg.color
+              return (
+                <button key={bg.color} type="button" onClick={() => { setBackground(bg.color); closeSheets() }}
+                  aria-pressed={on} className="flex w-14 flex-col items-center gap-2">
+                  <span
+                    className={`flex h-12 w-12 items-center justify-center rounded-full shadow-md transition ${on ? 'ring-2 ring-brass-400 ring-offset-2 ring-offset-night-800' : 'ring-1 ring-white/15'}`}
+                    style={{ background: bg.color }}
+                  >
+                    {on && <Icon name="check" size={20} strokeWidth={2.5} className={bg.color === '#1e1e2e' ? 'text-white' : 'text-ink-900'} />}
+                  </span>
+                  <span className={`text-2xs ${on ? 'text-brass-200' : 'text-paper-300/70'}`}>{bg.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'stickers' && (
+        <Sheet title="Stickers" onClose={closeSheets}>
+          <div className="grid max-h-[50vh] grid-cols-6 gap-1 overflow-y-auto px-3 pb-2 min-[420px]:grid-cols-8">
+            {STICKERS.map((emoji, i) => (
+              <button key={i} type="button" onClick={() => addEmoji(emoji)} aria-label={`Add ${emoji}`}
+                className="flex h-12 items-center justify-center rounded-xl text-[28px] leading-none hover:bg-white/5 active:scale-90 motion-reduce:active:scale-100">
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'frame' && isPhoto && (
+        <Sheet title="Frame" onClose={closeSheets}>
+          <div className="grid max-h-[55vh] grid-cols-4 gap-x-2 gap-y-3 overflow-y-auto px-4 pb-2 pt-1 sm:grid-cols-6">
+            {FRAMES.map(f => {
+              const on = (selected.frame || 'none') === f
+              return (
+                <button key={f} type="button" onClick={() => updateEl(selected.id, { frame: f })} aria-pressed={on}
+                  className={`flex flex-col items-center gap-2 rounded-2xl p-2 transition ${on ? 'bg-brass-400/15' : 'hover:bg-white/5'}`}>
+                  <span className="flex h-16 w-16 items-center justify-center rounded-xl bg-paper-100 p-2">
+                    <img src={selected.imageUrl} alt="" className={`frame-${f}`} style={{ width: 40, height: 40, objectFit: 'cover', borderWidth: f === 'polaroid' ? '3px 3px 10px' : undefined }} />
+                  </span>
+                  <span className={`text-2xs ${on ? 'text-brass-200' : 'text-paper-300/75'}`}>{FRAME_LABELS[f] || f}</span>
+                </button>
+              )
+            })}
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'filter' && isPhoto && (
+        <Sheet title="Filter" onClose={closeSheets}>
+          <div className="hide-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 pt-1">
+            {FILTERS.map(f => {
+              const on = (selected.filter || 'none') === f.id
+              return (
+                <button key={f.id} type="button" onClick={() => updateEl(selected.id, { filter: f.id })} aria-pressed={on}
+                  className="flex shrink-0 flex-col items-center gap-2">
+                  <span className={`block h-20 w-16 overflow-hidden rounded-xl ${on ? 'ring-2 ring-brass-400 ring-offset-2 ring-offset-night-800' : 'ring-1 ring-white/10'}`}>
+                    <img src={selected.imageUrl} alt="" className={`h-full w-full object-cover filter-${f.id}`} />
+                  </span>
+                  <span className={`text-2xs ${on ? 'text-brass-200' : 'text-paper-300/75'}`}>{f.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'arrange' && hasTool && (
+        <Sheet title="Arrange" subtitle="Move this item above or below the others" onClose={closeSheets}>
+          <div className="grid grid-cols-4 gap-2 px-4 pb-2 pt-1">
+            {[
+              { icon: 'sendBack', label: 'To back', fn: sendToBack },
+              { icon: 'down', label: 'Backward', fn: () => moveStep(-1) },
+              { icon: 'up', label: 'Forward', fn: () => moveStep(1) },
+              { icon: 'bringFront', label: 'To front', fn: bringToFront },
+            ].map(a => (
+              <button key={a.label} type="button" onClick={a.fn}
+                className="flex flex-col items-center gap-2 rounded-2xl bg-white/[.04] py-4 text-paper-100 hover:bg-white/[.08] active:scale-95 motion-reduce:active:scale-100">
+                <Icon name={a.icon} size={22} />
+                <span className="text-2xs text-paper-300/80">{a.label}</span>
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+
+      {/* ── Text editing sheet ── */}
+      {textOverlayEl && (
+        <div className="fixed inset-0 z-[200] flex flex-col justify-end bg-black/60 animate-fade-in motion-reduce:animate-none"
+          onClick={() => { if (Date.now() - overlayOpenTimeRef.current > 350) setTextOverlayId(null) }}>
+          <div role="dialog" aria-modal="true" aria-label="Edit text"
+            className="mx-auto w-full max-w-xl rounded-t-sheet bg-night-800 px-4 pt-2 shadow-float animate-sheet-in motion-reduce:animate-none sm:mb-4 sm:rounded-sheet"
+            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+            onClick={e => e.stopPropagation()}>
+            <div className="sheet-handle sm:hidden" />
+            <div className="flex items-center justify-between pb-3 pt-2">
+              <h2 className="font-display text-lg font-semibold text-paper-50">Text</h2>
+              <button type="button" onClick={() => setTextOverlayId(null)} className="btn btn-sm btn-brass">
+                <Icon name="check" size={17} strokeWidth={2.25} />
+                Done
+              </button>
+            </div>
+            <label htmlFor="text-content" className="sr-only">Text</label>
+            <textarea
+              id="text-content"
+              autoFocus
+              value={textOverlayEl.content}
+              onChange={e => updateEl(textOverlayEl.id, { content: e.target.value })}
+              placeholder="Write something…"
+              rows={4}
+              className="w-full resize-none rounded-2xl border border-white/10 px-4 py-3 leading-relaxed placeholder:text-ink-400 focus:border-brass-400/60 focus:outline-none"
+              style={{
+                background: background,
+                color: textOverlayEl.color, fontFamily: textOverlayEl.fontFamily,
+                fontSize: Math.min(Math.max(textOverlayEl.fontSize, 16), 30),
+              }}
+            />
+
+            <div className="hide-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
+              {FONTS.map(f => (
+                <button key={f} type="button" aria-pressed={textOverlayEl.fontFamily === f}
+                  onClick={() => updateEl(textOverlayEl.id, { fontFamily: f })}
+                  className="chip text-sm" style={{ fontFamily: f }}>
+                  {f}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3 flex items-center gap-3">
+              <div className="flex items-center rounded-full border border-white/10 bg-white/5">
+                <button type="button" aria-label="Smaller text" className="icon-btn h-10 w-10 text-paper-100 hover:bg-white/5"
+                  onClick={() => updateEl(textOverlayEl.id, { fontSize: Math.max(10, (textOverlayEl.fontSize || 16) - 2) })}>
+                  <Icon name="minus" size={18} />
+                </button>
+                <label htmlFor="text-size" className="sr-only">Text size</label>
+                <input id="text-size" type="number" inputMode="numeric" min={10} max={96} value={textOverlayEl.fontSize}
+                  onChange={e => updateEl(textOverlayEl.id, { fontSize: Math.min(96, Math.max(10, +e.target.value || 10)) })}
+                  className="w-10 bg-transparent text-center text-sm font-semibold tabular-nums text-paper-50 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+                <button type="button" aria-label="Larger text" className="icon-btn h-10 w-10 text-paper-100 hover:bg-white/5"
+                  onClick={() => updateEl(textOverlayEl.id, { fontSize: Math.min(96, (textOverlayEl.fontSize || 16) + 2) })}>
+                  <Icon name="plus" size={18} />
+                </button>
+              </div>
+              <div className="hide-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1 pl-1">
+                {TEXT_COLORS.map(c => {
+                  const on = (textOverlayEl.color || '').toLowerCase() === c.toLowerCase()
+                  return (
+                    <button key={c} type="button" aria-label={`Text colour ${c}`} aria-pressed={on}
+                      onClick={() => updateEl(textOverlayEl.id, { color: c })}
+                      className={`h-8 w-8 shrink-0 rounded-full ${on ? 'ring-2 ring-brass-400 ring-offset-2 ring-offset-night-800' : 'ring-1 ring-white/20'}`}
+                      style={{ background: c }} />
+                  )
+                })}
+                <label className="relative h-8 w-8 shrink-0 cursor-pointer overflow-hidden rounded-full ring-1 ring-white/20"
+                  style={{ background: 'conic-gradient(#f43f5e,#f59e0b,#84cc16,#06b6d4,#8b5cf6,#f43f5e)' }}
+                  title="Custom colour">
+                  <span className="sr-only">Custom text colour</span>
+                  <input type="color" value={textOverlayEl.color}
+                    onChange={e => updateEl(textOverlayEl.id, { color: e.target.value })}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+                </label>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
       {/* ── Save / Discard prompt ── */}
       {showSavePrompt && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(0,0,0,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <div style={{ background: '#1c1c1c', borderRadius: 20, padding: '28px 24px 24px', width: '100%', maxWidth: 320, textAlign: 'center', boxShadow: '0 24px 64px rgba(0,0,0,0.7)' }}>
-            <div style={{ fontSize: 36, marginBottom: 12 }}>💾</div>
-            <p style={{ color: '#fff', fontSize: 17, fontWeight: 600, marginBottom: 6 }}>Save changes?</p>
-            <p style={{ color: '#666', fontSize: 13, marginBottom: 28, lineHeight: 1.5 }}>You have unsaved edits on this page.</p>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={confirmDiscard}
-                style={{ flex: 1, background: 'none', border: '1px solid #444', borderRadius: 12, color: '#aaa', fontSize: 15, padding: '13px 0', cursor: 'pointer', WebkitTapHighlightColor: 'transparent' }}>
-                Discard
-              </button>
-              <button onClick={confirmSaveAndBack} disabled={saving}
-                style={{ flex: 1, background: '#16a34a', border: 'none', borderRadius: 12, color: 'white', fontSize: 15, fontWeight: 600, padding: '13px 0', cursor: 'pointer', WebkitTapHighlightColor: 'transparent', opacity: saving ? 0.6 : 1 }}>
+        <Dialog
+          title="Save your changes?"
+          body="You have unsaved edits on this page."
+          icon={<Icon name="pencil" size={20} />}
+          onClose={() => setShowSavePrompt(false)}
+          actions={
+            <>
+              <button type="button" onClick={confirmDiscard} className="btn btn-lg btn-outline-dark flex-1">Discard</button>
+              <button type="button" onClick={confirmSaveAndBack} disabled={saving} className="btn btn-lg btn-brass flex-1">
                 {saving ? 'Saving…' : 'Save'}
               </button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
       )}
     </div>
+  )
+}
+
+function DockButton({ icon, label, onClick, active, primary, tone, disabled }) {
+  const color = tone === 'danger'
+    ? 'text-danger-400'
+    : active ? 'text-brass-200' : primary ? 'text-paper-50' : 'text-paper-200/85'
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active || undefined}
+      className={`flex h-[60px] min-w-[64px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl px-2 transition hover:bg-white/5 active:scale-95 disabled:opacity-40 motion-reduce:active:scale-100 ${color} ${active ? 'bg-white/[.06]' : ''}`}
+    >
+      <span className={`flex h-8 w-8 items-center justify-center rounded-full ${primary ? 'bg-brass-300 text-night-900' : ''}`}>
+        <Icon name={icon} size={primary ? 18 : 22} strokeWidth={primary ? 2.25 : 1.75} />
+      </span>
+      <span className="text-2xs font-medium leading-none">{label}</span>
+    </button>
   )
 }

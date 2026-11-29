@@ -5,16 +5,33 @@ import { subscribePages, addPage, updateAlbum, deleteAlbumWithPages } from '../f
 import { uploadPhoto } from '../firebase/storage'
 import BookPage from '../components/BookPage'
 import PageEditor from './PageEditor'
+import Icon from '../ui/Icon'
+import Dialog from '../ui/Dialog'
 
+// Page content is authored on a fixed 460×640 canvas (saved element coordinates
+// depend on it). The book itself is sized to the screen and the content is scaled.
 export const PAGE_W = 460
 export const PAGE_H = 640
+const RATIO = PAGE_W / PAGE_H
 
-const FlipPage = React.forwardRef(({ children, style }, ref) => (
-  <div ref={ref} style={{ width: PAGE_W, height: PAGE_H, overflow: 'hidden', ...style }}>
+const FlipPage = React.forwardRef(({ children, className = '', style, w, h }, ref) => (
+  <div ref={ref} className={className} style={{ width: w, height: h, overflow: 'hidden', ...style }}>
     {children}
   </div>
 ))
 FlipPage.displayName = 'FlipPage'
+
+// Work out the page size: two-page spread on wide screens, single page on phones.
+function fitBook(w, h) {
+  const padX = w < 640 ? 24 : 64
+  const padY = w < 640 ? 28 : 48
+  const aw = Math.max(0, w - padX), ah = Math.max(0, h - padY)
+  const single = Math.floor(Math.min(aw, ah * RATIO, 560))
+  const spread = Math.floor(Math.min(aw / 2, ah * RATIO, 560))
+  const useSpread = w >= 760 && spread >= 260
+  const pageW = useSpread ? spread : single
+  return { spread: useSpread, pageW, pageH: Math.round(pageW / RATIO) }
+}
 
 export default function BookView({ album, onBack, onAlbumUpdate, initialEditPageId, initialPageIndex = 0, onEditorPageCleared }) {
   const bookRef = useRef()
@@ -25,7 +42,9 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
   const pendingPageIndexRef = useRef(initialPageIndex)
   const [coverUrl, setCoverUrl] = useState(album.coverUrl || null)
   const [uploadingCover, setUploadingCover] = useState(false)
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 700)
+  const stageRef = useRef(null)
+  const [stage, setStage] = useState({ w: 0, h: 0 })
+  const [menuOpen, setMenuOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState(null)
@@ -34,13 +53,21 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
   const [jumpMode, setJumpMode] = useState(false)
   const [jumpInput, setJumpInput] = useState('')
   const jumpInputRef = useRef(null)
-  const jumpHoldTimer = useRef(null)
 
+  // Measure the stage so the book always fits the screen (phones included).
   useEffect(() => {
-    const handle = () => setIsMobile(window.innerWidth < 700)
-    window.addEventListener('resize', handle)
-    return () => window.removeEventListener('resize', handle)
-  }, [])
+    const el = stageRef.current
+    if (!el) return
+    let t
+    const measure = () => {
+      const r = el.getBoundingClientRect()
+      setStage(prev => (Math.abs(prev.w - r.width) < 2 && Math.abs(prev.h - r.height) < 2 ? prev : { w: r.width, h: r.height }))
+    }
+    measure()
+    const ro = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(measure, 120) })
+    ro.observe(el)
+    return () => { ro.disconnect(); clearTimeout(t) }
+  }, [editingPage])
 
   useEffect(() => {
     setLoading(true)
@@ -144,26 +171,19 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
       await deleteAlbumWithPages(album.id)
       onBack()
     } catch (err) {
-      setDeleteError('Delete failed — check your connection')
+      setDeleteError("Couldn't delete the album. Check your connection.")
       setConfirmDelete(false)
     } finally {
       setDeleting(false)
     }
   }
 
-  function startJumpHold(e) {
-    e.stopPropagation()
-    if (pages.length === 0 || currentFlipPage < 1 || currentFlipPage > pages.length) return
-    jumpHoldTimer.current = setTimeout(() => {
-      setJumpInput(String(currentFlipPage))
-      setJumpMode(true)
-      setTimeout(() => jumpInputRef.current?.select(), 0)
-    }, 500)
-  }
-
-  function cancelJumpHold(e) {
-    e?.stopPropagation()
-    clearTimeout(jumpHoldTimer.current)
+  function openJump() {
+    if (pages.length === 0) return
+    const start = currentFlipPage >= 1 && currentFlipPage <= pages.length ? currentFlipPage : 1
+    setJumpInput(String(start))
+    setJumpMode(true)
+    setTimeout(() => jumpInputRef.current?.select(), 0)
   }
 
   function commitJump() {
@@ -183,6 +203,8 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
       setCoverUrl(url)
       await updateAlbum(album.id, { coverUrl: url })
       onAlbumUpdate?.({ ...album, coverUrl: url })
+    } catch {
+      setDeleteError("Couldn't upload the cover photo. Try again.")
     } finally {
       setUploadingCover(false)
     }
@@ -200,234 +222,291 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
     : null
 
   if (editingPage) {
+    const idx = pages.findIndex(p => p.id === editingPage.id)
     return (
       <PageEditor
         album={album}
         page={editingPage}
+        pageNumber={idx >= 0 ? idx + 1 : null}
         onSave={closeEditor}
         onCancel={closeEditor}
       />
     )
   }
 
+  const { spread, pageW, pageH } = fitBook(stage.w, stage.h)
+  const k = pageW / PAGE_W
+  const ready = !loading && pageW > 80
+  const startPage = Math.min(currentFlipPage, pages.length + 1)
+  const onCover = currentFlipPage === 0
+  const atEnd = currentFlipPage >= Math.max(pages.length, 1) + 1
+  const position = pages.length === 0
+    ? 'Cover'
+    : currentFlipPage === 0
+      ? 'Cover'
+      : currentFlipPage > pages.length
+        ? 'Back cover'
+        : spread && currentFlipPage + 1 <= pages.length && currentFlipPage % 2 === 1
+          ? `Pages ${currentFlipPage}–${currentFlipPage + 1}`
+          : `Page ${currentFlipPage}`
+  const progress = pages.length ? Math.min(1, Math.max(0, currentFlipPage) / (pages.length + 1)) : 0
+
   return (
-    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#1a0f08' }}>
-      <input {...getCoverInputProps()} />
+    <div className="reading-room flex h-[100dvh] flex-col text-paper-100">
+      <input {...getCoverInputProps()} aria-label="Choose a cover photo" />
 
       {/* Top bar */}
-      <div style={{ borderBottom: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', padding: '8px 10px', gap: 6 }}>
-          <button onClick={onBack} style={{ color: '#fbbf24', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0 }}>
-            ← Albums
+      <header className="relative z-30 shrink-0 border-b border-white/[.06] bg-night-900/70 pt-safe backdrop-blur-md">
+        <div className="flex h-14 items-center gap-1 px-1.5 sm:h-16 sm:px-4">
+          <button type="button" onClick={onBack} className="icon-btn btn-ghost-dark" aria-label="Back to albums">
+            <Icon name="back" size={22} />
           </button>
-          <span
-            title={album.title}
-            style={{
-              flex: 1, textAlign: 'center',
-              fontFamily: 'Inter, sans-serif', fontWeight: 600,
-              color: '#fde68a', fontSize: 16,
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              padding: '0 4px',
-            }}
-          >
-            {album.title}
-          </span>
-          {confirmDelete ? (
-            <>
-              <button onClick={handleDeleteAlbum} disabled={deleting}
-                style={{ fontSize: 12, color: '#fff', background: '#dc2626', border: 'none', borderRadius: 6, padding: '6px 12px', cursor: 'pointer', flexShrink: 0 }}>
-                {deleting ? 'Deleting…' : 'Confirm Delete'}
-              </button>
-              <button onClick={() => setConfirmDelete(false)}
-                style={{ fontSize: 12, color: '#aaa', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', flexShrink: 0 }}>
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              <button onClick={handleAddPage}
-                style={{ fontSize: 12, color: '#fde68a', background: 'rgba(180,120,60,0.35)', border: '1px solid rgba(180,120,60,0.4)', borderRadius: 6, padding: '6px 12px', cursor: 'pointer', flexShrink: 0 }}>
-                + Add Page
-              </button>
-              <button onClick={openCoverPicker} disabled={uploadingCover}
-                title="Set cover photo"
-                style={{ fontSize: 16, color: '#c9a878', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 6, padding: '4px 8px', cursor: 'pointer', flexShrink: 0, lineHeight: 1 }}>
-                {uploadingCover ? '↑' : '🖼️'}
-              </button>
-              <button onClick={() => setConfirmDelete(true)}
-                title="Delete album"
-                style={{ fontSize: 16, color: '#f87171', background: 'none', border: '1px solid rgba(248,113,113,0.3)', borderRadius: 6, padding: '4px 8px', cursor: 'pointer', flexShrink: 0, lineHeight: 1 }}>
-                🗑
-              </button>
-            </>
-          )}
-        </div>
-        {deleteError && (
-          <div style={{ fontSize: 11, color: '#fca5a5', padding: '0 12px 6px' }}>⚠️ {deleteError}</div>
-        )}
-      </div>
-
-      {/* Book */}
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', padding: '16px 8px' }}>
-        {loading ? (
-          <p style={{ color: 'rgba(253,230,138,0.4)' }}>Loading pages…</p>
-        ) : (
-          <HTMLFlipBook
-            key={`${pages.length}-${isMobile}`}
-            ref={bookRef}
-            width={PAGE_W}
-            height={PAGE_H}
-            size="fixed"
-            showCover
-            flippingTime={600}
-            usePortrait={isMobile}
-            drawShadow
-            maxShadowOpacity={0.6}
-            style={{ boxShadow: '0 20px 60px rgba(0,0,0,0.8)' }}
-            onInit={e => { if (typeof e.data === 'number') setCurrentFlipPage(e.data) }}
-            onFlip={handleFlip}
-          >
-            <FlipPage style={{ background: '#7c3a1e', position: 'relative' }}>
-              <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 14, background: 'rgba(0,0,0,0.4)', zIndex: 1 }} />
-              {coverUrl ? (
-                <img src={coverUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                <div style={{ textAlign: 'center', padding: '60px 32px 32px' }}>
-                  <div style={{ fontSize: 56, marginBottom: 24 }}>📖</div>
-                  <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: 26, color: '#fde68a', marginBottom: 16 }}>{album.title}</h2>
-                  <div style={{ width: 48, height: 2, background: 'rgba(253,230,138,0.3)', margin: '0 auto 28px' }} />
-                  <button onClick={openCoverPicker}
-                    style={{ fontSize: 13, color: '#fde68a', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(253,230,138,0.3)', borderRadius: 10, padding: '10px 20px', cursor: 'pointer', width: '100%' }}>
-                    {uploadingCover ? 'Uploading…' : '+ Set Cover Photo'}
+          <div className="min-w-0 flex-1 px-1">
+            <h1 className="truncate font-display text-lg font-semibold leading-tight text-paper-50 sm:text-xl" title={album.title}>
+              {album.title}
+            </h1>
+            <p className="text-2xs uppercase tracking-[.14em] text-paper-300/55">
+              {loading ? 'Loading…' : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}`}
+            </p>
+          </div>
+          <button type="button" onClick={handleAddPage} className="btn btn-sm btn-brass px-3.5" aria-label="Add a page">
+            <Icon name="plus" size={18} />
+            <span className="hidden min-[380px]:inline">Page</span>
+          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(v => !v)}
+              className="icon-btn btn-ghost-dark"
+              aria-label="Album options"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+            >
+              <Icon name="more" size={24} strokeWidth={2.5} />
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                <div role="menu" className="absolute right-0 top-12 z-20 w-56 overflow-hidden rounded-2xl border border-white/10 bg-night-700 py-1.5 shadow-float animate-pop-in motion-reduce:animate-none">
+                  <button
+                    role="menuitem"
+                    type="button"
+                    disabled={uploadingCover}
+                    onClick={() => { setMenuOpen(false); openCoverPicker() }}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-paper-100 hover:bg-white/5"
+                  >
+                    <Icon name="image" size={18} className="text-brass-300" />
+                    {uploadingCover ? 'Uploading cover…' : coverUrl ? 'Change cover photo' : 'Set cover photo'}
+                  </button>
+                  <div className="mx-4 my-1 h-px bg-white/10" />
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => { setMenuOpen(false); setConfirmDelete(true) }}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-danger-400 hover:bg-white/5"
+                  >
+                    <Icon name="trash" size={18} />
+                    Delete album
                   </button>
                 </div>
-              )}
-            </FlipPage>
+              </>
+            )}
+          </div>
+        </div>
+        {(deleteError || uploadingCover) && (
+          <div role="status" className={`px-4 pb-2 text-xs ${deleteError ? 'text-danger-400' : 'text-brass-300/80'}`}>
+            {deleteError || 'Uploading cover photo…'}
+          </div>
+        )}
+      </header>
 
-            {pages.length === 0 ? (
-              <FlipPage style={{ background: '#fffdf8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <div style={{ textAlign: 'center', color: '#bbb' }}>
-                  <div style={{ fontSize: 32, marginBottom: 10 }}>✨</div>
-                  <p style={{ fontSize: 13, fontWeight: 600 }}>No pages yet</p>
-                  <p style={{ fontSize: 11, marginTop: 4 }}>Tap "+ Add Page" to start</p>
+      {/* Book stage */}
+      <main ref={stageRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+        {!ready ? (
+          <div className="flex flex-col items-center gap-3" role="status" aria-label="Loading pages">
+            <div className="h-9 w-9 animate-spin rounded-full border-2 border-brass-400/25 border-t-brass-300 motion-reduce:animate-none" />
+          </div>
+        ) : (
+          <div style={{ width: spread ? pageW * 2 : pageW, height: pageH }} className="relative">
+            <HTMLFlipBook
+              key={`${pages.length}-${pageW}-${spread}`}
+              ref={bookRef}
+              width={pageW}
+              height={pageH}
+              size="fixed"
+              startPage={startPage}
+              showCover
+              flippingTime={650}
+              usePortrait
+              drawShadow
+              maxShadowOpacity={0.5}
+              mobileScrollSupport={false}
+              className="shadow-spread"
+              onInit={e => { if (typeof e.data === 'number') setCurrentFlipPage(e.data) }}
+              onFlip={handleFlip}
+            >
+              {/* Front cover */}
+              <FlipPage w={pageW} h={pageH} className="leather relative">
+                <div className="absolute inset-y-0 left-0 z-10 w-[5%] bg-gradient-to-r from-black/50 to-transparent" />
+                {coverUrl ? (
+                  <>
+                    <img src={coverUrl} alt="" className="h-full w-full object-cover" draggable={false} />
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent px-[9%] pb-[8%] pt-[20%]">
+                      <h2 className="font-display font-semibold leading-tight text-white" style={{ fontSize: Math.max(18, 30 * k) }}>
+                        {album.title}
+                      </h2>
+                    </div>
+                  </>
+                ) : (
+                  <div className="absolute inset-[7%] flex flex-col items-center justify-center rounded-sm border border-brass-400/35 text-center">
+                    <div className="absolute inset-[6px] rounded-sm border border-brass-400/15" />
+                    <span className="mb-5 h-px w-12 bg-brass-400/60" />
+                    <h2 className="foil px-6 font-display font-semibold leading-snug" style={{ fontSize: Math.max(20, 34 * k) }}>
+                      {album.title}
+                    </h2>
+                    <span className="mt-5 h-px w-12 bg-brass-400/60" />
+                    <button
+                      type="button"
+                      onClick={openCoverPicker}
+                      disabled={uploadingCover}
+                      className="btn btn-sm btn-outline-dark mt-10 border-brass-400/40 text-brass-200"
+                    >
+                      <Icon name="camera" size={16} />
+                      {uploadingCover ? 'Uploading…' : 'Add cover photo'}
+                    </button>
+                  </div>
+                )}
+              </FlipPage>
+
+              {pages.length === 0 ? (
+                <FlipPage w={pageW} h={pageH} style={{ background: '#fffdf8' }}>
+                  <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+                    <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-paper-200 text-leather-500">
+                      <Icon name="images" size={26} />
+                    </div>
+                    <p className="font-display text-xl font-semibold text-ink-900">A blank book</p>
+                    <p className="mt-1.5 text-sm text-ink-500">Add your first page to start filling it with photos.</p>
+                    <button type="button" onClick={handleAddPage} className="btn btn-md btn-primary mt-6">
+                      <Icon name="plus" size={18} />
+                      Add a page
+                    </button>
+                  </div>
+                </FlipPage>
+              ) : (
+                pages.map((page, i) => (
+                  <FlipPage key={page.id} w={pageW} h={pageH} style={{ background: page.background || '#fffdf8', position: 'relative' }}>
+                    <div style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${k})`, transformOrigin: 'top left' }}>
+                      <BookPage page={page} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} />
+                    </div>
+                  </FlipPage>
+                ))
+              )}
+
+              {/* Back cover */}
+              <FlipPage w={pageW} h={pageH} className="leather relative">
+                <div className="absolute inset-y-0 right-0 w-[5%] bg-gradient-to-l from-black/50 to-transparent" />
+                <div className="absolute inset-x-0 bottom-[8%] flex flex-col items-center gap-2 text-brass-300/50">
+                  <Icon name="book" size={22} />
+                  <span className="text-2xs uppercase tracking-[.3em]">MemoryBook</span>
                 </div>
               </FlipPage>
-            ) : (
-              pages.map((page, i) => (
-                <FlipPage key={page.id} style={{ background: page.background || '#fffdf8', position: 'relative' }}>
-                  <BookPage page={page} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} />
-                </FlipPage>
-              ))
-            )}
-
-            <FlipPage style={{ background: '#5c2d0e', position: 'relative' }}>
-              <div style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 14, background: 'rgba(0,0,0,0.4)' }} />
-            </FlipPage>
-          </HTMLFlipBook>
+            </HTMLFlipBook>
+          </div>
         )}
-      </div>
+      </main>
 
-      {/* Bottom nav */}
-      <div style={{
-        display: 'flex', alignItems: 'stretch', flexShrink: 0,
-        background: 'rgba(10,5,2,0.85)', borderTop: '1px solid rgba(255,255,255,0.07)',
-        paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
-        minHeight: 64,
-      }}>
-        <button
-          onClick={() => bookRef.current?.pageFlip().flipPrev()}
-          style={{
-            flex: 1, background: 'none', border: 'none', cursor: 'pointer',
-            color: '#fde68a', fontSize: 26, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            borderRight: '1px solid rgba(255,255,255,0.07)',
-          }}
-        >◄</button>
-
-        <div style={{
-          flex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-          gap: 4, padding: '8px 12px',
-        }}>
-          {jumpMode ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ color: 'rgba(253,230,138,0.45)', fontSize: 11 }}>Page</span>
-              <input
-                ref={jumpInputRef}
-                value={jumpInput}
-                onChange={e => setJumpInput(e.target.value.replace(/\D/g, ''))}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') { e.preventDefault(); commitJump() }
-                  else if (e.key === 'Escape') setJumpMode(false)
-                }}
-                onBlur={() => setJumpMode(false)}
-                inputMode="numeric"
-                style={{
-                  width: 36, textAlign: 'center',
-                  background: 'rgba(253,230,138,0.12)',
-                  border: '1px solid rgba(253,230,138,0.5)',
-                  borderRadius: 5, color: '#fde68a',
-                  fontSize: 13, fontWeight: 600,
-                  padding: '2px 4px', outline: 'none',
-                }}
-              />
-              <span style={{ color: 'rgba(253,230,138,0.45)', fontSize: 11 }}>/ {pages.length}</span>
-              <button
-                onMouseDown={e => e.preventDefault()}
-                onClick={e => { e.stopPropagation(); commitJump() }}
-                style={{
-                  background: 'rgba(180,120,60,0.5)', border: '1px solid rgba(180,120,60,0.6)',
-                  borderRadius: 5, color: '#fde68a', fontSize: 12, fontWeight: 700,
-                  padding: '2px 7px', cursor: 'pointer', lineHeight: 1.4,
-                }}
-              >→</button>
-            </div>
-          ) : (
-            <span
-              onTouchStart={startJumpHold}
-              onTouchEnd={cancelJumpHold}
-              onTouchCancel={cancelJumpHold}
-              onMouseDown={startJumpHold}
-              onMouseUp={cancelJumpHold}
-              onMouseLeave={cancelJumpHold}
-              style={{
-                color: 'rgba(253,230,138,0.55)', fontSize: 11, letterSpacing: '0.04em',
-                userSelect: 'none', WebkitUserSelect: 'none',
-                cursor: pages.length > 0 && currentFlipPage >= 1 && currentFlipPage <= pages.length ? 'pointer' : 'default',
-              }}
-            >
-              {pages.length === 0
-                ? 'Cover'
-                : currentFlipPage === 0
-                  ? 'Cover'
-                  : currentFlipPage > pages.length
-                    ? 'Back cover'
-                    : `Page ${currentFlipPage} / ${pages.length}`
-              }
-            </span>
-          )}
-          {currentPageObj && (
-            <button
-              onClick={() => openPageEditor(currentPageObj)}
-              style={{
-                fontSize: 12, color: '#fde68a',
-                background: 'rgba(180,120,60,0.35)',
-                border: '1px solid rgba(180,120,60,0.45)',
-                borderRadius: 8, padding: '5px 16px', cursor: 'pointer',
-              }}
-            >
-              ✏️ Edit
-            </button>
-          )}
+      {/* Bottom controls */}
+      <nav aria-label="Page navigation" className="relative z-20 shrink-0 border-t border-white/[.06] bg-night-900/80 backdrop-blur-md pb-safe">
+        <div className="absolute inset-x-0 top-0 h-[2px] bg-white/5">
+          <div className="h-full bg-brass-400/70 transition-[width] duration-500" style={{ width: `${progress * 100}%` }} />
         </div>
+        <div className="mx-auto flex h-[72px] max-w-xl items-center justify-between gap-2 px-3">
+          <button
+            type="button"
+            onClick={() => bookRef.current?.pageFlip().flipPrev()}
+            disabled={onCover}
+            className="icon-btn h-12 w-12 bg-white/[.06] text-paper-100 hover:bg-white/10"
+            aria-label="Previous page"
+          >
+            <Icon name="chevronLeft" size={24} />
+          </button>
 
-        <button
-          onClick={() => bookRef.current?.pageFlip().flipNext()}
-          style={{
-            flex: 1, background: 'none', border: 'none', cursor: 'pointer',
-            color: '#fde68a', fontSize: 26, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            borderLeft: '1px solid rgba(255,255,255,0.07)',
-          }}
-        >►</button>
-      </div>
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+            {jumpMode ? (
+              <form
+                onSubmit={e => { e.preventDefault(); commitJump() }}
+                className="flex items-center gap-2 rounded-full bg-white/[.06] py-1 pl-4 pr-1"
+              >
+                <label htmlFor="jump" className="text-xs text-paper-300/70">Go to</label>
+                <input
+                  id="jump"
+                  ref={jumpInputRef}
+                  value={jumpInput}
+                  onChange={e => setJumpInput(e.target.value.replace(/\D/g, ''))}
+                  onKeyDown={e => { if (e.key === 'Escape') setJumpMode(false) }}
+                  onBlur={() => setTimeout(() => setJumpMode(false), 150)}
+                  inputMode="numeric"
+                  className="h-9 w-12 rounded-lg border border-brass-400/50 bg-night-950/60 text-center text-sm font-semibold text-brass-200 focus:outline-none focus:ring-2 focus:ring-brass-400/40"
+                />
+                <span className="text-xs text-paper-300/60">/ {pages.length}</span>
+                <button type="submit" onMouseDown={e => e.preventDefault()} className="icon-btn h-9 w-9 bg-brass-300 text-night-900" aria-label="Go">
+                  <Icon name="check" size={18} strokeWidth={2.25} />
+                </button>
+              </form>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={openJump}
+                  disabled={pages.length === 0}
+                  className="h-11 rounded-full px-3 text-sm tabular-nums text-paper-200 hover:bg-white/5 disabled:cursor-default"
+                  aria-label={pages.length ? `${position} of ${pages.length}. Tap to jump to a page` : position}
+                >
+                  {position}
+                  {pages.length > 0 && currentFlipPage >= 1 && currentFlipPage <= pages.length && (
+                    <span className="text-paper-300/45"> / {pages.length}</span>
+                  )}
+                </button>
+                {currentPageObj && (
+                  <button type="button" onClick={() => openPageEditor(currentPageObj)} className="btn btn-sm btn-brass">
+                    <Icon name="pencil" size={16} />
+                    Edit
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => bookRef.current?.pageFlip().flipNext()}
+            disabled={atEnd}
+            className="icon-btn h-12 w-12 bg-white/[.06] text-paper-100 hover:bg-white/10"
+            aria-label="Next page"
+          >
+            <Icon name="chevronRight" size={24} />
+          </button>
+        </div>
+      </nav>
+
+      {confirmDelete && (
+        <Dialog
+          title={`Delete “${album.title}”?`}
+          body="This removes the album and all of its pages. It can't be undone."
+          icon={<Icon name="trash" size={22} />}
+          onClose={() => !deleting && setConfirmDelete(false)}
+          actions={
+            <>
+              <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleting} className="btn btn-lg btn-outline-dark flex-1">
+                Keep it
+              </button>
+              <button type="button" onClick={handleDeleteAlbum} disabled={deleting} className="btn btn-lg btn-danger flex-1">
+                {deleting ? 'Deleting…' : 'Delete'}
+              </button>
+            </>
+          }
+        />
+      )}
     </div>
   )
 }
