@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import Icon from '../ui/Icon'
+import BookPage from './BookPage'
+import { PAGE_W, PAGE_H } from '../lib/layouts'
+import { coverStyle } from '../lib/look'
+
+// The whole album laid out one page per sheet, for the browser's print dialog,
+// where "Save as PDF" turns it into a file.
+export default function PrintBook({ album, pages, onClose }) {
+  const rootRef = useRef(null)
+  const [loaded, setLoaded] = useState(false)
+  const [preview, setPreview] = useState(0.5)
+
+  // Fit the on-screen preview to the width of the screen.
+  useEffect(() => {
+    const fit = () => setPreview(Math.min(1, (window.innerWidth - 32) / PAGE_W))
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+
+  // Wait for every photo, so none prints blank.
+  useEffect(() => {
+    let alive = true
+    const t = setTimeout(async () => {
+      const imgs = Array.from(rootRef.current?.querySelectorAll('img') || [])
+      await Promise.all(imgs.map(img => (img.complete ? null : new Promise(r => { img.onload = img.onerror = r }))))
+      if (alive) setLoaded(true)
+    }, 50)
+    document.body.classList.add('printing')
+    return () => { alive = false; clearTimeout(t); document.body.classList.remove('printing') }
+  }, [])
+
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const sheets = [
+    <div key="cover" className="leather relative" style={{ width: PAGE_W, height: PAGE_H, ...coverStyle(album) }}>
+      {album.coverUrl ? (
+        <>
+          <img src={album.coverUrl} alt="" className="h-full w-full object-cover" />
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent px-10 pb-12 pt-24">
+            <h1 className="font-display text-[34px] font-semibold leading-tight text-white">{album.title}</h1>
+          </div>
+        </>
+      ) : (
+        <div className="absolute inset-8 flex flex-col items-center justify-center rounded-sm border border-brass-400/35 text-center">
+          <span className="mb-5 h-px w-12 bg-brass-400/60" />
+          <h1 className="foil px-6 font-display text-[36px] font-semibold leading-snug">{album.title}</h1>
+          <span className="mt-5 h-px w-12 bg-brass-400/60" />
+        </div>
+      )}
+    </div>,
+    ...pages.map((p, i) => <BookPage key={p.id} page={p} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} />),
+  ]
+
+  return createPortal(
+    <div className="print-root fixed inset-0 z-[500] overflow-y-auto bg-night-950 text-paper-100">
+      <style>{`
+        @page { size: ${PAGE_W}px ${PAGE_H}px; margin: 0; }
+        @media print {
+          body.printing > *:not(.print-root) { display: none !important; }
+          .print-root { position: static !important; overflow: visible !important; background: none !important; }
+          .print-chrome { display: none !important; }
+          .print-sheet-wrap { width: auto !important; height: auto !important; margin: 0 !important; box-shadow: none !important; }
+          .print-sheet { transform: none !important; }
+          .print-sheet-wrap { break-after: page; page-break-after: always; }
+          .print-sheet-wrap:last-child { break-after: auto; page-break-after: auto; }
+          * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        }
+      `}</style>
+
+      <header className="print-chrome sticky top-0 z-10 flex items-center gap-2 border-b border-white/[.06] bg-night-900/95 px-2 pt-safe backdrop-blur-md">
+        <div className="flex h-14 w-full items-center gap-2">
+          <button type="button" onClick={onClose} className="icon-btn btn-ghost-dark" aria-label="Close">
+            <Icon name="close" size={22} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-base font-semibold text-paper-50">Save as PDF</p>
+            <p className="truncate text-xs text-paper-300/60">{loaded ? `Cover and ${pages.length} ${pages.length === 1 ? 'page' : 'pages'}` : 'Loading photos…'}</p>
+          </div>
+          <button type="button" onClick={() => window.print()} disabled={!loaded} className="btn btn-sm btn-brass">
+            <Icon name="download" size={17} />
+            Save PDF
+          </button>
+        </div>
+      </header>
+      <p className="print-chrome px-4 pt-3 text-center text-xs text-paper-300/60">
+        In the print screen, choose “Save as PDF” as the printer.
+      </p>
+
+      <div ref={rootRef} className="flex flex-col items-center gap-4 px-4 py-4">
+        {sheets.map((sheet, i) => (
+          <div key={i} className="print-sheet-wrap overflow-hidden shadow-float" style={{ width: PAGE_W * preview, height: PAGE_H * preview }}>
+            <div className="print-sheet" style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${preview})`, transformOrigin: 'top left' }}>
+              {sheet}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>,
+    document.body,
+  )
+}

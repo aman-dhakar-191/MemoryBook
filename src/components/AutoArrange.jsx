@@ -4,7 +4,7 @@ import Sheet from '../ui/Sheet'
 import Icon from '../ui/Icon'
 import BookPage from './BookPage'
 import { PAGE_W, PAGE_H, planPages, planToElements } from '../lib/layouts'
-import { paperCss } from '../lib/look'
+import { paperCss, defaultPaper } from '../lib/look'
 import { uploadPhoto } from '../firebase/storage'
 import { addPageWithContent } from '../firebase/firestore'
 
@@ -54,7 +54,7 @@ export default function AutoArrange({ album, startOrder, onClose, onDone }) {
   const [photos, setPhotos] = useState([]) // { file, url, aspect, taken, picked }
   const [perPage, setPerPage] = useState('auto')
   const [style, setStyle] = useState('clean')
-  const [paper, setPaper] = useState('#fffdf8')
+  const [paper, setPaper] = useState(() => defaultPaper(album))
   const [order, setOrder] = useState('taken')
   const [phase, setPhase] = useState('pick') // pick | working
   const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })
@@ -195,7 +195,7 @@ export default function AutoArrange({ album, startOrder, onClose, onDone }) {
             ))}
           </Row>
           <Row title="Paper">
-            {PAPERS.map(o => (
+            {(PAPERS.some(o => o.id === paper) ? PAPERS : [{ id: paper, label: 'Album paper' }, ...PAPERS]).map(o => (
               <button key={o.id} type="button" onClick={() => setPaper(o.id)} aria-pressed={paper === o.id} aria-label={o.label} title={o.label}
                 className={`h-9 w-9 shrink-0 rounded-full border-2 ${paper === o.id ? 'border-brass-300' : 'border-white/15'}`}
                 style={{ background: paperCss(o.id) }} />

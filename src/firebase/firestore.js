@@ -166,12 +166,33 @@ export function subscribePages(albumId, onUpdate) {
   return onSnapshot(q, snap => onUpdate(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
 }
 
-export async function addPage(albumId, order) {
+export async function addPage(albumId, order, background = '#fffdf8') {
   const createdBy = currentUid()
   const ref = await addDoc(collection(db, 'albums', albumId, 'pages'), {
-    order, elements: [], background: '#fffdf8', createdBy, createdAt: serverTimestamp(),
+    order, elements: [], background, createdBy, createdAt: serverTimestamp(),
   })
-  return { id: ref.id, order, elements: [], background: '#fffdf8', createdBy }
+  return { id: ref.id, order, elements: [], background, createdBy }
+}
+
+// Save a new page order: `pages` is the full list in the order wanted.
+// Only pages whose position changed are written.
+export async function reorderPages(albumId, pages) {
+  const b = writeBatch(db)
+  let n = 0
+  pages.forEach((p, i) => {
+    if (p.order !== i) { b.update(doc(db, 'albums', albumId, 'pages', p.id), { order: i }); n++ }
+  })
+  if (n) await b.commit()
+}
+
+// Copy a page and put the copy right after it.
+export async function duplicatePage(albumId, pages, index, makeId) {
+  const src = pages[index]
+  const elements = (src.elements || []).map(e => ({ ...e, id: makeId() }))
+  const copy = await addPageWithContent(albumId, index + 1, { elements, background: src.background || '#fffdf8' })
+  const next = [...pages.slice(0, index + 1), copy, ...pages.slice(index + 1)]
+  await reorderPages(albumId, next.map((p, i) => (p.id === copy.id ? { ...p, order: i } : p)))
+  return next
 }
 
 export async function updatePage(albumId, pageId, data) {
