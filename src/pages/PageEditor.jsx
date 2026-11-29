@@ -20,7 +20,7 @@ const hh = Math.floor((CH - G * 3) / 2)
 const tw = Math.floor((PAGE_W - G * 4) / 3)
 const th = Math.floor((CH - G * 4) / 3)
 
-const LAYOUTS = [
+export const LAYOUTS = [
   { id: 'full', label: 'Full', slots: [{ x: G, y: G, w: PAGE_W - G * 2, h: CH - G * 2 }] },
   { id: 'side-by-side', label: 'Side by Side', slots: [{ x: G, y: G, w: hw, h: CH - G * 2 }, { x: G * 2 + hw, y: G, w: hw, h: CH - G * 2 }] },
   { id: 'top-bottom', label: 'Top & Bottom', slots: [{ x: G, y: G, w: PAGE_W - G * 2, h: hh }, { x: G, y: G * 2 + hh, w: PAGE_W - G * 2, h: hh }] },
@@ -179,10 +179,10 @@ function LayoutPreview({ slots }) {
 const TEXT_COLORS = ['#222222', '#4A3B30', '#8A3F22', '#C1964A', '#2F5D50', '#2B4C7E', '#B23B6E', '#FFFFFF']
 
 
-export default function PageEditor({ album, page, pageNumber, onSave, onCancel }) {
+export default function PageEditor({ album, page, pageNumber, onSave, onCancel, labSelectId = null }) {
   const [elements, setElements] = useState(page.elements || [])
   const [background, setBackground] = useState(page.background || '#fffdf8')
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedId, setSelectedId] = useState(labSelectId)
   const [textOverlayId, setTextOverlayId] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [uploadCount, setUploadCount] = useState({ done: 0, total: 0 })
