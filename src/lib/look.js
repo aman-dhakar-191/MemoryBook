@@ -169,9 +169,27 @@ export const COVERS = [
 ]
 
 /** Inline style for an album cover; the .leather class supplies the texture. */
+// Cover materials. Each is a light-and-grain layer drawn over the cover colour.
+const SHADE = 'radial-gradient(120% 80% at 30% 20%, rgba(255,255,255,.10), transparent 60%), radial-gradient(90% 70% at 80% 100%, rgba(0,0,0,.35), transparent 70%)'
+export const COVER_TEXTURES = [
+  { id: 'leather', label: 'Leather', image: `${SHADE}, repeating-linear-gradient(115deg, rgba(0,0,0,.035) 0 2px, transparent 2px 5px)` },
+  { id: 'linen', label: 'Linen', image: `${SHADE}, repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,.09) 0 1px, transparent 1px 3px)` },
+  { id: 'canvas', label: 'Canvas', image: `${SHADE}, repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 2px, transparent 2px 4px), repeating-linear-gradient(-45deg, rgba(0,0,0,.10) 0 2px, transparent 2px 4px)` },
+  { id: 'velvet', label: 'Velvet', image: 'radial-gradient(140% 100% at 20% 0%, rgba(255,255,255,.22), transparent 55%), radial-gradient(120% 90% at 100% 100%, rgba(0,0,0,.5), transparent 65%), linear-gradient(160deg, rgba(255,255,255,.06), rgba(0,0,0,.2))' },
+  { id: 'suede', label: 'Suede', image: `${SHADE}, radial-gradient(rgba(255,255,255,.07) 0.8px, transparent 1.2px), radial-gradient(rgba(0,0,0,.12) 0.8px, transparent 1.2px)`, size: 'auto, auto, 4px 4px, 5px 5px' },
+  { id: 'kraft', label: 'Kraft', image: `${SHADE}, radial-gradient(rgba(0,0,0,.22) 0.7px, transparent 1.1px), radial-gradient(rgba(255,255,255,.12) 1px, transparent 1.6px), repeating-linear-gradient(95deg, rgba(0,0,0,.04) 0 1px, transparent 1px 7px)`, size: 'auto, auto, 9px 11px, 13px 7px, auto' },
+  { id: 'marble', label: 'Marble', image: 'linear-gradient(115deg, transparent 28%, rgba(255,255,255,.20) 29.5%, transparent 31.5%, transparent 54%, rgba(255,255,255,.13) 55.5%, transparent 57%), linear-gradient(35deg, transparent 58%, rgba(255,255,255,.16) 59.2%, transparent 60.6%, transparent 78%, rgba(0,0,0,.18) 79%, transparent 81%), radial-gradient(70% 50% at 70% 25%, rgba(255,255,255,.14), transparent 70%), radial-gradient(80% 60% at 20% 85%, rgba(0,0,0,.30), transparent 70%)' },
+  { id: 'smooth', label: 'Smooth', image: SHADE },
+]
+
 export function coverStyle(album) {
   const c = COVERS.find(x => x.id === album?.theme?.cover)
-  return c ? { backgroundColor: c.color } : undefined
+  const t = COVER_TEXTURES.find(x => x.id === album?.theme?.texture)
+  if (!c && !t) return undefined
+  return {
+    ...(c ? { backgroundColor: c.color } : {}),
+    ...(t ? { backgroundImage: t.image, backgroundSize: t.size || 'auto' } : {}),
+  }
 }
 
 /** Paper for a new page in this album. */

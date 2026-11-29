@@ -420,7 +420,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
         ) : (
           <div style={{ width: spread ? pageW * 2 : pageW, height: pageH }} className="relative">
             <HTMLFlipBook
-              key={`${pages.map(p => p.id).join('.')}-${pageW}-${spread}-${album.theme?.cover || ''}-${coverUrl || ''}`}
+              key={`${pages.map(p => p.id).join('.')}-${pageW}-${spread}-${album.theme?.cover || ''}-${album.theme?.texture || ''}-${coverUrl || ''}`}
               ref={bookRef}
               width={pageW}
               height={pageH}
