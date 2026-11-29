@@ -85,13 +85,13 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  async function openAlbum(a, knownRole) {
+  async function openAlbum(a, knownRole, pageIndex = 0) {
     const r = knownRole || (await getMyRole(a, uid))
-    history.pushState({ albumId: a.id }, '', `#/${a.id}`)
+    history.pushState({ albumId: a.id }, '', `#/${a.id}${pageIndex > 0 ? `/${pageIndex}` : ''}`)
     setRole(r)
     setAlbum(a)
     setInitialEditPageId(null)
-    setInitialPageIndex(0)
+    setInitialPageIndex(pageIndex)
   }
 
   function closeAlbum() {

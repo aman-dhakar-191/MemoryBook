@@ -6,6 +6,7 @@ import BookPage from './BookPage'
 import { PAGE_W, PAGE_H, planPages, planToElements } from '../lib/layouts'
 import { paperCss, defaultPaper } from '../lib/look'
 import { uploadPhotoOnce } from '../firebase/storage'
+import { readExif } from '../lib/exif'
 import { addPageWithContent } from '../firebase/firestore'
 
 const PER_PAGE = [
@@ -20,6 +21,15 @@ const PAPERS = [
 const MAX_PHOTOS = 80
 const MAX_EDGE = 2560
 const THUMB = 0.2
+
+// Date and place from the photo, stored on its element for captions and "On this day".
+function exifFields(meta) {
+  if (!meta) return {}
+  return {
+    ...(meta.taken ? { taken: meta.taken } : {}),
+    ...(meta.lat != null ? { lat: Math.round(meta.lat * 1e4) / 1e4, lng: Math.round(meta.lng * 1e4) / 1e4 } : {}),
+  }
+}
 
 const fileKey = f => `${f.name}|${f.size}|${f.lastModified}`
 
@@ -80,7 +90,9 @@ export default function AutoArrange({ album, startOrder, onClose, onDone }) {
     const picked = await Promise.all(files.slice(0, room).map(async (file, i) => {
       const url = URL.createObjectURL(file)
       urlsRef.current.push(url)
-      return { file, url, aspect: await readAspect(url), taken: file.lastModified || 0, picked: photos.length + i }
+      const [aspect, meta] = await Promise.all([readAspect(url), readExif(file)])
+      const shot = meta?.taken ? Date.parse(meta.taken) : NaN
+      return { file, url, aspect, meta, taken: Number.isFinite(shot) ? shot : file.lastModified || 0, picked: photos.length + i }
     }))
     setPhotos(prev => [...prev, ...picked])
   }
@@ -129,7 +141,7 @@ export default function AutoArrange({ album, startOrder, onClose, onDone }) {
     setProgress({ done: 0, total: finalPlan.length, label: 'Making pages' })
     try {
       for (let i = 0; i < finalPlan.length; i++) {
-        const elements = planToElements(finalPlan[i], idx => ok[idx].up, uuid)
+        const elements = planToElements(finalPlan[i], idx => ({ ...ok[idx].up, extra: exifFields(ok[idx].meta) }), uuid)
         await addPageWithContent(album.id, startOrder + i, { elements, background: paper })
         setProgress({ done: i + 1, total: finalPlan.length, label: 'Making pages' })
       }
