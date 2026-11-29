@@ -1,0 +1,199 @@
+// Drawn stickers. Stored on a page as { type: 'sticker', sticker: <id>, text? }.
+// Every sticker is plain SVG so it scales cleanly at any size.
+
+const ink = '#3B2F2A'
+
+function Tape({ base, pattern, id }) {
+  return (
+    <svg viewBox="0 0 200 48" width="100%" height="100%" preserveAspectRatio="none">
+      <defs>
+        {pattern === 'stripes' && (
+          <pattern id={`p-${id}`} width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="7" height="14" fill="rgba(255,255,255,.45)" />
+          </pattern>
+        )}
+        {pattern === 'dots' && (
+          <pattern id={`p-${id}`} width="14" height="14" patternUnits="userSpaceOnUse">
+            <circle cx="7" cy="7" r="2.6" fill="rgba(255,255,255,.6)" />
+          </pattern>
+        )}
+        {pattern === 'grid' && (
+          <pattern id={`p-${id}`} width="12" height="12" patternUnits="userSpaceOnUse">
+            <path d="M12 0H0V12" fill="none" stroke="rgba(0,0,0,.12)" strokeWidth="1.4" />
+          </pattern>
+        )}
+      </defs>
+      <path d="M4 3 L10 0 L16 4 L22 1 L196 2 L200 8 L195 14 L200 21 L196 28 L200 35 L196 42 L200 48 L6 47 L0 41 L5 34 L0 27 L5 20 L0 13 Z"
+        fill={base} opacity=".88" />
+      {pattern && (
+        <path d="M4 3 L10 0 L16 4 L22 1 L196 2 L200 8 L195 14 L200 21 L196 28 L200 35 L196 42 L200 48 L6 47 L0 41 L5 34 L0 27 L5 20 L0 13 Z"
+          fill={`url(#p-${id})`} />
+      )}
+    </svg>
+  )
+}
+
+function Label({ text, bg, color, font = 'Caveat', size = 40 }) {
+  return (
+    <svg viewBox="0 0 240 80" width="100%" height="100%">
+      <path d="M14 8 H226 L238 40 L226 72 H14 L2 40 Z" fill={bg} />
+      <path d="M20 15 H220 L229 40 L220 65 H20 L11 40 Z" fill="none" stroke="rgba(255,255,255,.7)" strokeWidth="2" strokeDasharray="5 5" />
+      <text x="120" y="52" textAnchor="middle" fontFamily={font} fontSize={size} fontWeight="700" fill={color}>{text}</text>
+    </svg>
+  )
+}
+
+export const STICKER_DEFS = [
+  { id: 'tape-pink', label: 'Pink tape', w: 170, h: 40, render: () => <Tape id="pink" base="#F4A6C0" pattern="stripes" /> },
+  { id: 'tape-mint', label: 'Mint tape', w: 170, h: 40, render: () => <Tape id="mint" base="#9ED9C3" pattern="dots" /> },
+  { id: 'tape-kraft', label: 'Kraft tape', w: 170, h: 40, render: () => <Tape id="kraft" base="#D2B48C" /> },
+  { id: 'tape-grid', label: 'Grid tape', w: 170, h: 40, render: () => <Tape id="grid" base="#F6E7A8" pattern="grid" /> },
+  { id: 'label-best', label: 'Best day ever', w: 210, h: 70, render: () => <Label text="Best day ever" bg="#E4826B" color="#fff" /> },
+  { id: 'label-together', label: 'Together', w: 190, h: 64, render: () => <Label text="together" bg="#6F8FAF" color="#fff" font="Pacifico" size={30} /> },
+  {
+    id: 'stamp-date', label: 'Date stamp', w: 120, h: 120, editable: true,
+    defaultText: () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase(),
+    render: el => (
+      <svg viewBox="0 0 120 120" width="100%" height="100%">
+        <g transform="rotate(-12 60 60)" fill="none" stroke="#B23B3B" opacity=".85">
+          <circle cx="60" cy="60" r="54" strokeWidth="4" />
+          <circle cx="60" cy="60" r="46" strokeWidth="1.5" />
+          <path d="M14 60 H106" strokeWidth="0" />
+          <text x="60" y="44" textAnchor="middle" fontFamily="Special Elite, monospace" fontSize="13" fill="#B23B3B" stroke="none" letterSpacing="2">MEMORIES</text>
+          <rect x="10" y="50" width="100" height="22" fill="#B23B3B" stroke="none" />
+          <text x="60" y="66" textAnchor="middle" fontFamily="Special Elite, monospace" fontSize="12" fill="#fff" stroke="none">{el?.text || ''}</text>
+          <text x="60" y="90" textAnchor="middle" fontFamily="Special Elite, monospace" fontSize="14" fill="#B23B3B" stroke="none">★ ★ ★</text>
+        </g>
+      </svg>
+    ),
+  },
+  {
+    id: 'banner', label: 'Banner', w: 240, h: 76,
+    render: () => (
+      <svg viewBox="0 0 260 80" width="100%" height="100%">
+        <path d="M0 22 H36 V66 H0 L12 44 Z" fill="#A6402B" />
+        <path d="M260 22 H224 V66 H260 L248 44 Z" fill="#A6402B" />
+        <path d="M30 12 H230 V58 H30 Z" fill="#C8553D" />
+        <path d="M30 58 L36 66 V58 Z M230 58 L224 66 V58 Z" fill="#6E2A1C" />
+        <text x="130" y="45" textAnchor="middle" fontFamily="Playfair Display, serif" fontStyle="italic" fontSize="26" fill="#FFF4E0">Memories</text>
+      </svg>
+    ),
+  },
+  {
+    id: 'bubble', label: 'Yay!', w: 130, h: 104,
+    render: () => (
+      <svg viewBox="0 0 130 104" width="100%" height="100%">
+        <path d="M65 6 C100 6 124 24 124 46 C124 68 100 84 66 84 L40 100 L46 80 C22 75 6 62 6 46 C6 24 30 6 65 6 Z" fill="#fff" stroke={ink} strokeWidth="3" strokeLinejoin="round" />
+        <text x="65" y="58" textAnchor="middle" fontFamily="Caveat, cursive" fontWeight="700" fontSize="36" fill={ink}>Yay!</text>
+      </svg>
+    ),
+  },
+  {
+    id: 'ticket', label: 'Ticket', w: 180, h: 84,
+    render: () => (
+      <svg viewBox="0 0 180 84" width="100%" height="100%">
+        <path d="M6 4 H174 V30 A12 12 0 0 0 174 54 V80 H6 V54 A12 12 0 0 0 6 30 Z" fill="#F3C969" />
+        <path d="M132 8 V76" stroke="#B88A2E" strokeWidth="2" strokeDasharray="4 4" />
+        <text x="68" y="40" textAnchor="middle" fontFamily="Special Elite, monospace" fontSize="17" fill="#5A3F10">ADMIT</text>
+        <text x="68" y="62" textAnchor="middle" fontFamily="Special Elite, monospace" fontSize="17" fill="#5A3F10">ONE</text>
+        <text x="153" y="48" textAnchor="middle" fontFamily="Special Elite, monospace" fontSize="14" fill="#5A3F10" transform="rotate(-90 153 44)">No. 01</text>
+      </svg>
+    ),
+  },
+  {
+    id: 'heart', label: 'Heart', w: 90, h: 84,
+    render: () => (
+      <svg viewBox="0 0 100 92" width="100%" height="100%">
+        <path d="M50 86 C24 66 6 50 7 30 C8 15 19 7 31 8 C40 9 46 15 50 23 C54 14 61 8 71 8 C84 8 94 18 93 32 C92 52 74 67 50 86 Z" fill="none" stroke="#D2533A" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M46 80 C26 64 12 50 13 33" fill="none" stroke="#D2533A" strokeWidth="2" strokeLinecap="round" opacity=".5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'star', label: 'Star', w: 84, h: 84,
+    render: () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <path d="M50 6 L61 37 L94 38 L68 58 L78 91 L50 72 L22 91 L32 58 L6 38 L39 37 Z" fill="#F7D774" stroke="#C99A2E" strokeWidth="4" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'sparkles', label: 'Sparkles', w: 90, h: 90,
+    render: () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%" fill="#D9B26A">
+        <path d="M40 8 C43 30 48 35 70 38 C48 41 43 46 40 68 C37 46 32 41 10 38 C32 35 37 30 40 8 Z" />
+        <path d="M76 52 C78 64 80 66 92 68 C80 70 78 72 76 84 C74 72 72 70 60 68 C72 66 74 64 76 52 Z" />
+        <path d="M22 70 C23 78 25 79 32 80 C25 81 23 82 22 90 C21 82 19 81 12 80 C19 79 21 78 22 70 Z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'arrow', label: 'Arrow', w: 130, h: 70,
+    render: () => (
+      <svg viewBox="0 0 140 70" width="100%" height="100%" fill="none" stroke={ink} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M8 52 C30 20 62 14 82 32 C92 41 86 54 76 50 C66 46 72 26 96 22 C108 20 118 22 128 28" />
+        <path d="M114 16 L129 28 L112 36" />
+      </svg>
+    ),
+  },
+  {
+    id: 'scribble', label: 'Circle', w: 160, h: 110,
+    render: () => (
+      <svg viewBox="0 0 160 110" width="100%" height="100%" preserveAspectRatio="none" fill="none" stroke="#D2533A" strokeWidth="3.5" strokeLinecap="round">
+        <path d="M96 10 C40 4 6 26 8 56 C10 88 56 104 98 100 C138 96 156 72 150 46 C144 20 110 6 70 10 C46 13 30 20 22 30" />
+      </svg>
+    ),
+  },
+  {
+    id: 'flower', label: 'Flower', w: 90, h: 90,
+    render: () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        {[0, 72, 144, 216, 288].map(a => (
+          <ellipse key={a} cx="50" cy="26" rx="15" ry="22" fill="#F4A6C0" stroke="#C8668A" strokeWidth="2.5" transform={`rotate(${a} 50 50)`} />
+        ))}
+        <circle cx="50" cy="50" r="12" fill="#F7D774" stroke="#C99A2E" strokeWidth="2.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'sun', label: 'Sun', w: 90, h: 90,
+    render: () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <g stroke="#E39B2D" strokeWidth="5" strokeLinecap="round">
+          {[0, 45, 90, 135, 180, 225, 270, 315].map(a => (
+            <path key={a} d="M50 6 V18" transform={`rotate(${a} 50 50)`} />
+          ))}
+        </g>
+        <circle cx="50" cy="50" r="22" fill="#F7C548" stroke="#E39B2D" strokeWidth="4" />
+        <path d="M42 54 C46 59 54 59 58 54" fill="none" stroke="#8A5A12" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="43" cy="46" r="2.5" fill="#8A5A12" /><circle cx="57" cy="46" r="2.5" fill="#8A5A12" />
+      </svg>
+    ),
+  },
+  {
+    id: 'cloud', label: 'Cloud', w: 120, h: 76,
+    render: () => (
+      <svg viewBox="0 0 120 76" width="100%" height="100%">
+        <path d="M28 66 C12 66 4 56 6 46 C8 36 18 31 27 33 C28 18 42 8 57 11 C68 13 75 21 77 29 C88 24 104 30 106 43 C116 45 118 58 110 64 C107 66 104 66 100 66 Z" fill="#fff" stroke="#8FB3D6" strokeWidth="3.5" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'clip', label: 'Paper clip', w: 40, h: 100,
+    render: () => (
+      <svg viewBox="0 0 40 100" width="100%" height="100%" fill="none" stroke="#8C949C" strokeWidth="4" strokeLinecap="round">
+        <path d="M28 30 V78 C28 88 12 88 12 78 V18 C12 6 34 6 34 18 V70 C34 94 6 94 6 70 V32" />
+      </svg>
+    ),
+  },
+]
+
+const STICKER_BY_ID = Object.fromEntries(STICKER_DEFS.map(s => [s.id, s]))
+
+export function Sticker({ el }) {
+  const def = STICKER_BY_ID[el.sticker]
+  if (!def) return null
+  return def.render(el)
+}
+
+export function stickerDef(id) { return STICKER_BY_ID[id] }

@@ -6,6 +6,9 @@ import { uploadPhoto } from '../firebase/storage'
 import Icon from '../ui/Icon'
 import Sheet from '../ui/Sheet'
 import Dialog from '../ui/Dialog'
+import PageElement, { FrameDecor, fontCss } from '../components/PageElement'
+import { FILTERS, ADJUSTMENTS, FRAMES, FONTS, HIGHLIGHTS, PLAIN_PAPERS, TEXTURE_PAPERS, GRADIENT_PAPERS, paperCss, isDarkPaper, photoFilter } from '../lib/look'
+import { STICKER_DEFS, Sticker } from '../lib/stickers'
 
 const PAGE_W = 460
 const PAGE_H = 640
@@ -75,27 +78,57 @@ const LAYOUTS = [
       { x: G,        y: G*3+th*2, w: tw, h: th }, { x: G*2+tw,   y: G*3+th*2, w: tw, h: th }, { x: G*3+tw*2, y: G*3+th*2, w: tw, h: th },
     ],
   },
+  {
+    id: 'polaroids', label: 'Polaroids',
+    slots: [
+      { x: 22, y: 22, w: 200, h: 236, r: -6, frame: 'polaroid' },
+      { x: 238, y: 40, w: 200, h: 236, r: 5, frame: 'polaroid' },
+      { x: 30, y: 300, w: 200, h: 236, r: 4, frame: 'polaroid' },
+      { x: 236, y: 318, w: 200, h: 236, r: -5, frame: 'polaroid' },
+    ],
+  },
+  {
+    id: 'taped-pair', label: 'Taped pair',
+    slots: [
+      { x: 30, y: 36, w: 280, h: 250, r: -4, frame: 'tape' },
+      { x: 150, y: 304, w: 280, h: 250, r: 3, frame: 'tape' },
+    ],
+  },
+  {
+    id: 'caption', label: 'Caption',
+    slots: [
+      { x: G, y: G, w: PAGE_W - G * 2, h: 440 },
+      { kind: 'text', x: 30, y: 466, w: 400, h: 100, font: 'Caveat', size: 30, align: 'center' },
+    ],
+  },
+  {
+    id: 'magazine', label: 'Magazine',
+    slots: [
+      { x: G, y: G, w: 270, h: CH - G * 2 },
+      { x: 290, y: G, w: 160, h: 200 },
+      { kind: 'text', x: 292, y: 228, w: 156, h: 340, font: 'Playfair Display', size: 18, align: 'left' },
+    ],
+  },
+  {
+    id: 'heart', label: 'Heart',
+    slots: [
+      { x: 40, y: 26, w: 380, h: 370, frame: 'heart' },
+      { kind: 'text', x: 40, y: 420, w: 380, h: 110, font: 'Dancing Script', size: 34, align: 'center' },
+    ],
+  },
+  {
+    id: 'bubbles', label: 'Bubbles',
+    slots: [
+      { x: 20, y: 20, w: 150, h: 150, frame: 'circle' },
+      { x: 290, y: 20, w: 150, h: 150, frame: 'circle' },
+      { x: 115, y: 170, w: 230, h: 230, frame: 'circle' },
+      { x: 20, y: 412, w: 150, h: 150, frame: 'circle' },
+      { x: 290, y: 412, w: 150, h: 150, frame: 'circle' },
+    ],
+  },
 ]
 
-const BACKGROUNDS = [
-  { color: '#fffdf8', label: 'Cream' }, { color: '#f8f8ff', label: 'White' },
-  { color: '#fef3e8', label: 'Warm' }, { color: '#eef2ff', label: 'Sky' },
-  { color: '#fdf2f8', label: 'Rose' }, { color: '#f0fdf4', label: 'Mint' },
-  { color: '#1e1e2e', label: 'Night' },
-]
-
-const FRAMES = ['none','classic','polaroid','vintage','rounded','gold','shadow','thin','film','double','circle','oval','arch','diamond','hex','star']
-
-const FILTERS = [
-  { id: 'none', label: 'Normal' }, { id: 'bw', label: 'B&W' }, { id: 'sepia', label: 'Sepia' },
-  { id: 'warm', label: 'Warm' }, { id: 'cool', label: 'Cool' }, { id: 'faded', label: 'Faded' },
-  { id: 'vivid', label: 'Vivid' }, { id: 'dramatic', label: 'Dramatic' },
-  { id: 'blur-sm', label: 'Blur S' }, { id: 'blur-md', label: 'Blur M' },
-]
-
-const FONTS = ['Inter', 'Playfair Display', 'Georgia', 'Courier New']
-
-const STICKERS = [
+const EMOJI = [
   '😀','😂','🥹','😍','🥰','😎','🤩','🥳','😭','😱','😜','😘',
   '❤️','🧡','💛','💚','💙','💜','🖤','🤍','💕','💗','🫶','💝',
   '🌸','🌺','🌻','🌹','🌼','🍀','🌿','🌙','⭐','🌈','☀️','❄️',
@@ -119,20 +152,32 @@ function LayoutPreview({ slots }) {
   return (
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }} aria-hidden="true">
       <rect width={W} height={H} fill="#FDFAF4" rx={3} />
-      {slots.map((s, i) => (
-        <rect key={i} x={s.x * sx} y={s.y * sy} width={s.w * sx} height={s.h * sy} fill="#CDB38A" rx={1.5} />
-      ))}
+      {slots.map((s, i) => {
+        const x = s.x * sx, y = s.y * sy, w = s.w * sx, h = s.h * sy
+        const t = s.r ? `rotate(${s.r} ${x + w / 2} ${y + h / 2})` : undefined
+        if (s.kind === 'text') {
+          return (
+            <g key={i} fill="#B9A887">
+              {[0.2, 0.45, 0.7].map(f => <rect key={f} x={x + w * 0.12} y={y + h * f} width={w * (f === 0.7 ? 0.5 : 0.76)} height={1.6} rx={0.8} />)}
+            </g>
+          )
+        }
+        if (s.frame === 'circle' || s.frame === 'heart') {
+          return <ellipse key={i} cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2} fill="#CDB38A" />
+        }
+        return (
+          <g key={i} transform={t}>
+            {(s.frame === 'polaroid' || s.frame === 'tape') && <rect x={x - 1} y={y - 1} width={w + 2} height={h + 3} fill="#fff" stroke="#E3D8C4" strokeWidth={0.4} />}
+            <rect x={x} y={y} width={w} height={h} fill="#CDB38A" rx={1.5} />
+          </g>
+        )
+      })}
     </svg>
   )
 }
 
 const TEXT_COLORS = ['#222222', '#4A3B30', '#8A3F22', '#C1964A', '#2F5D50', '#2B4C7E', '#B23B6E', '#FFFFFF']
 
-const FRAME_LABELS = {
-  none: 'None', classic: 'Classic', polaroid: 'Polaroid', vintage: 'Vintage', rounded: 'Rounded',
-  gold: 'Gold', shadow: 'Shadow', thin: 'Thin', film: 'Film', double: 'Double', circle: 'Circle',
-  oval: 'Oval', arch: 'Arch', diamond: 'Diamond', hex: 'Hexagon', star: 'Star',
-}
 
 export default function PageEditor({ album, page, pageNumber, onSave, onCancel }) {
   const [elements, setElements] = useState(page.elements || [])
@@ -145,12 +190,14 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
   const [saveError, setSaveError] = useState(null)
   // Which bottom sheet is open: 'layouts' | 'stickers' | 'bg' | 'frame' | 'filter' | 'arrange' | null
   const [sheet, setSheet] = useState(null)
+  const [stickerTab, setStickerTab] = useState('drawn')
   const [showSavePrompt, setShowSavePrompt] = useState(false)
   const [scale, setScale] = useState(1)
 
   const canvasRef = useRef(null)
   const stageRef = useRef(null)
   const placeholderInputRef = useRef(null)
+  const paperInputRef = useRef(null)
   const placeholderTarget = useRef(null)
 
   // All currently active pointers: { pointerId, elId, startCX, startCY, curCX, curCY, startElX, startElY, startTime }
@@ -182,7 +229,13 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
   function deselect() { setSelectedId(null); setTextOverlayId(null); closeSheets() }
 
   function updateEl(id, patch) {
-    setElements(prev => prev.map(e => e.id === id ? { ...e, ...patch } : e))
+    // Firestore rejects undefined values, so drop any key set to undefined.
+    setElements(prev => prev.map(e => {
+      if (e.id !== id) return e
+      const next = { ...e, ...patch }
+      for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k]
+      return next
+    }))
   }
   function deleteSelected() {
     setElements(prev => prev.filter(e => e.id !== selectedId))
@@ -220,14 +273,62 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
 
   function applyLayout(layout) {
     const photos = elements.filter(e => e.type === 'photo')
-    const rest = elements.filter(e => e.type === 'text' || e.type === 'emoji')
-    const newEls = layout.slots.map((s, i) =>
-      i < photos.length
-        ? { ...photos[i], x: s.x, y: s.y, width: s.w, height: s.h }
-        : { id: uuid(), type: 'placeholder', x: s.x, y: s.y, width: s.w, height: s.h, rotation: 0 }
-    )
-    setElements([...rest, ...newEls])
+    const texts = elements.filter(e => e.type === 'text')
+    let ti = 0
+    const usedText = new Set()
+    const placed = []
+    let pi = 0
+    for (const s of layout.slots) {
+      if (s.kind === 'text') {
+        const existing = texts[ti++]
+        if (existing) {
+          usedText.add(existing.id)
+          placed.push({ ...existing, x: s.x, y: s.y, width: s.w, height: s.h, rotation: s.r || 0 })
+        } else {
+          placed.push({ id: uuid(), type: 'text', content: '', fontSize: s.size || 20, color: '#333333', fontFamily: s.font || 'Inter', align: s.align || 'left', x: s.x, y: s.y, width: s.w, height: s.h, rotation: s.r || 0 })
+        }
+        continue
+      }
+      const photo = photos[pi++]
+      placed.push(photo
+        ? { ...photo, x: s.x, y: s.y, width: s.w, height: s.h, rotation: s.r || 0, fit: 'cover', ...(s.frame ? { frame: s.frame } : {}) }
+        : { id: uuid(), type: 'placeholder', x: s.x, y: s.y, width: s.w, height: s.h, rotation: s.r || 0, ...(s.frame ? { frame: s.frame } : {}) })
+    }
+    // Keep stickers, emoji and any text the layout didn't use, on top.
+    const rest = elements.filter(e => e.type !== 'photo' && e.type !== 'placeholder' && !usedText.has(e.id))
+    setElements([...placed, ...rest])
     setSelectedId(null); setTextOverlayId(null); setSheet(null)
+  }
+
+  async function handlePaperFile(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    setUploading(true); setSaveError(null)
+    try {
+      const { url } = await uploadPhoto(file, null, `memorybook/${album.id}`)
+      setBackground(`img:${url}`)
+      closeSheets()
+    } catch (err) {
+      setSaveError(`Paper photo failed to upload: ${err.message}`)
+    } finally { setUploading(false) }
+  }
+
+  function addSticker(def) {
+    const el = {
+      id: uuid(), type: 'sticker', sticker: def.id,
+      ...(def.defaultText ? { text: def.defaultText() } : {}),
+      x: Math.round((PAGE_W - def.w) / 2), y: 200, width: def.w, height: def.h, rotation: 0,
+    }
+    setElements(prev => [...prev, el])
+    setSelectedId(el.id); setSheet(null)
+  }
+
+  function setAdjust(key, value) {
+    if (!selected) return
+    const adjust = { ...(selected.adjust || {}), [key]: value }
+    if (!value) delete adjust[key]
+    updateEl(selected.id, { adjust: Object.keys(adjust).length ? adjust : undefined })
   }
 
   async function handlePlaceholderFile(e) {
@@ -239,7 +340,7 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
     try {
       const { url, path } = await uploadPhoto(file, null, `memorybook/${album.id}`)
       setElements(prev => prev.map(el =>
-        el.id === id ? { ...el, type: 'photo', imageUrl: url, storagePath: path, frame: 'none', filter: 'none' } : el
+        el.id === id ? { ...el, type: 'photo', imageUrl: url, storagePath: path, frame: el.frame || 'none', filter: 'none', fit: 'cover' } : el
       ))
     } catch (err) {
       setSaveError(`Photo failed to upload: ${err.message}`)
@@ -586,6 +687,7 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
     <div className="flex h-[100dvh] flex-col bg-night-950 text-paper-100">
       <input {...getInputProps()} aria-label="Add photos" />
       <input ref={placeholderInputRef} type="file" accept="image/*" className="hidden" onChange={handlePlaceholderFile} aria-hidden="true" tabIndex={-1} />
+      <input ref={paperInputRef} type="file" accept="image/*" className="hidden" onChange={handlePaperFile} aria-hidden="true" tabIndex={-1} />
 
       {/* ── Top bar ── */}
       <header className="relative z-30 shrink-0 border-b border-white/[.06] bg-night-900 pt-safe">
@@ -642,14 +744,14 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
             style={{
               position: 'absolute',
               width: PAGE_W, height: PAGE_H,
-              background,
+              background: paperCss(background),
               transform: `scale(${scale})`,
               transformOrigin: 'top left',
               borderRadius: 2,
             }}
           >
             {elements.length === 0 && (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center" style={{ color: background === '#1e1e2e' ? '#8b8ba6' : '#b4a48e' }}>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center" style={{ color: isDarkPaper(background) ? '#8b8ba6' : '#b4a48e' }}>
                 <Icon name="images" size={44} strokeWidth={1.25} />
                 <p className="mt-4 font-display text-2xl font-semibold">Empty page</p>
                 <p className="mt-2 text-base">Add photos, text or a layout below</p>
@@ -682,27 +784,13 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
                   onClick={e => e.stopPropagation()}
                 >
                   {/* Content */}
-                  {el.type === 'photo' && (
-                    <img src={el.imageUrl} alt=""
-                      className={`frame-${el.frame || 'none'} filter-${el.filter || 'none'}`}
-                      draggable={false}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: 'none' }} />
-                  )}
-                  {el.type === 'placeholder' && (
-                    <div style={{ width: '100%', height: '100%', border: '2px dashed #CDB38A', borderRadius: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'rgba(205,179,138,0.08)', color: '#A08A68' }}>
+                  {el.type === 'placeholder' ? (
+                    <div style={{ width: '100%', height: '100%', border: '2px dashed #CDB38A', borderRadius: el.frame === 'circle' || el.frame === 'heart' ? '50%' : 4, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'rgba(205,179,138,0.08)', color: '#A08A68' }}>
                       <Icon name="plus" size={30} strokeWidth={1.5} />
                       <div style={{ fontSize: 12, marginTop: 6, fontWeight: 500 }}>Tap to add photo</div>
                     </div>
-                  )}
-                  {el.type === 'emoji' && (
-                    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: Math.min(el.width, el.height) * 0.8, lineHeight: 1, pointerEvents: 'none' }}>
-                      {el.content}
-                    </div>
-                  )}
-                  {el.type === 'text' && (
-                    <div style={{ width: '100%', height: '100%', fontSize: el.fontSize, color: el.color, fontFamily: el.fontFamily, overflow: 'hidden', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.6, pointerEvents: 'none' }}>
-                      {el.content || <span style={{ color: '#aaa', fontStyle: 'italic', fontSize: Math.min(el.fontSize, 13) }}>Tap to edit…</span>}
-                    </div>
+                  ) : (
+                    <PageElement el={el} editing />
                   )}
 
                   {/* Desktop corner resize handles (mouse only — touch uses pinch) */}
@@ -831,51 +919,75 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
 
       {sheet === 'bg' && (
         <Sheet title="Paper" onClose={closeSheets}>
-          <div className="flex flex-wrap justify-center gap-4 px-5 pb-3 pt-1">
-            {BACKGROUNDS.map(bg => {
-              const on = background === bg.color
-              return (
-                <button key={bg.color} type="button" onClick={() => { setBackground(bg.color); closeSheets() }}
-                  aria-pressed={on} className="flex w-14 flex-col items-center gap-2">
-                  <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full shadow-md transition ${on ? 'ring-2 ring-brass-400 ring-offset-2 ring-offset-night-800' : 'ring-1 ring-white/15'}`}
-                    style={{ background: bg.color }}
-                  >
-                    {on && <Icon name="check" size={20} strokeWidth={2.5} className={bg.color === '#1e1e2e' ? 'text-white' : 'text-ink-900'} />}
-                  </span>
-                  <span className={`text-2xs ${on ? 'text-brass-200' : 'text-paper-300/70'}`}>{bg.label}</span>
-                </button>
-              )
-            })}
+          <div className="max-h-[60vh] overflow-y-auto px-4 pb-3 pt-1">
+            <PaperRow title="Plain" papers={PLAIN_PAPERS} value={background} onPick={setBackground} />
+            <PaperRow title="Textures" papers={TEXTURE_PAPERS} value={background} onPick={setBackground} />
+            <PaperRow title="Gradients" papers={GRADIENT_PAPERS} value={background} onPick={setBackground} />
+            <p className="mb-2 mt-4 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/55">Your photo</p>
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => paperInputRef.current?.click()} disabled={uploading} className="btn btn-sm btn-outline-dark">
+                <Icon name="image" size={17} />
+                {background.startsWith('img:') ? 'Change photo' : 'Use a photo'}
+              </button>
+              {background.startsWith('img:') && (
+                <span className="h-10 w-8 shrink-0 rounded-md ring-2 ring-brass-400" style={{ background: paperCss(background) }} aria-label="Current photo paper" />
+              )}
+            </div>
           </div>
         </Sheet>
       )}
 
       {sheet === 'stickers' && (
         <Sheet title="Stickers" onClose={closeSheets}>
-          <div className="grid max-h-[50vh] grid-cols-6 gap-1 overflow-y-auto px-3 pb-2 min-[420px]:grid-cols-8">
-            {STICKERS.map((emoji, i) => (
-              <button key={i} type="button" onClick={() => addEmoji(emoji)} aria-label={`Add ${emoji}`}
-                className="flex h-12 items-center justify-center rounded-xl text-[28px] leading-none hover:bg-white/5 active:scale-90 motion-reduce:active:scale-100">
-                {emoji}
-              </button>
-            ))}
+          <div className="flex gap-2 px-4 pb-3">
+            <button type="button" className="chip" aria-pressed={stickerTab === 'drawn'} onClick={() => setStickerTab('drawn')}>Drawn</button>
+            <button type="button" className="chip" aria-pressed={stickerTab === 'emoji'} onClick={() => setStickerTab('emoji')}>Emoji</button>
           </div>
+          {stickerTab === 'drawn' ? (
+            <div className="grid max-h-[50vh] grid-cols-4 gap-2 overflow-y-auto px-3 pb-2 min-[420px]:grid-cols-5">
+              {STICKER_DEFS.map(def => (
+                <button key={def.id} type="button" onClick={() => addSticker(def)} aria-label={`Add ${def.label}`}
+                  className="flex h-20 items-center justify-center rounded-2xl bg-paper-100/95 p-2 hover:bg-paper-50 active:scale-95 motion-reduce:active:scale-100">
+                  <span className="block" style={{ width: def.w >= def.h ? 60 : 60 * def.w / def.h, height: def.w >= def.h ? 60 * def.h / def.w : 60 }}>
+                    <Sticker el={{ sticker: def.id, text: def.defaultText?.() }} />
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="grid max-h-[50vh] grid-cols-6 gap-1 overflow-y-auto px-3 pb-2 min-[420px]:grid-cols-8">
+              {EMOJI.map((emoji, i) => (
+                <button key={i} type="button" onClick={() => addEmoji(emoji)} aria-label={`Add ${emoji}`}
+                  className="flex h-12 items-center justify-center rounded-xl text-[28px] leading-none hover:bg-white/5 active:scale-90 motion-reduce:active:scale-100">
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
         </Sheet>
       )}
 
       {sheet === 'frame' && isPhoto && (
         <Sheet title="Frame" onClose={closeSheets}>
-          <div className="grid max-h-[55vh] grid-cols-4 gap-x-2 gap-y-3 overflow-y-auto px-4 pb-2 pt-1 sm:grid-cols-6">
+          <div className="flex items-center gap-2 px-4 pb-3">
+            <span className="mr-1 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/55">Photo</span>
+            <button type="button" className="chip" aria-pressed={selected.fit !== 'cover'} onClick={() => updateEl(selected.id, { fit: 'contain' })}>Fit whole photo</button>
+            <button type="button" className="chip" aria-pressed={selected.fit === 'cover'} onClick={() => updateEl(selected.id, { fit: 'cover' })}>Fill the box</button>
+          </div>
+          <div className="grid max-h-[50vh] grid-cols-4 gap-x-2 gap-y-3 overflow-y-auto px-4 pb-2 pt-1 sm:grid-cols-6">
             {FRAMES.map(f => {
-              const on = (selected.frame || 'none') === f
+              const on = (selected.frame || 'none') === f.id
               return (
-                <button key={f} type="button" onClick={() => updateEl(selected.id, { frame: f })} aria-pressed={on}
+                <button key={f.id} type="button" onClick={() => updateEl(selected.id, { frame: f.id })} aria-pressed={on}
                   className={`flex flex-col items-center gap-2 rounded-2xl p-2 transition ${on ? 'bg-brass-400/15' : 'hover:bg-white/5'}`}>
-                  <span className="flex h-16 w-16 items-center justify-center rounded-xl bg-paper-100 p-2">
-                    <img src={selected.imageUrl} alt="" className={`frame-${f}`} style={{ width: 40, height: 40, objectFit: 'cover', borderWidth: f === 'polaroid' ? '3px 3px 10px' : undefined }} />
+                  <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl bg-paper-100 p-2">
+                    <span className="relative block h-11 w-11">
+                      <img src={selected.imageUrl} alt="" className={`frame-${f.id}`}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', borderWidth: f.id === 'polaroid' ? '3px 3px 10px' : ['tape', 'corners'].includes(f.id) ? 3 : undefined, padding: ['torn', 'stamp', 'sketch'].includes(f.id) ? 4 : undefined }} />
+                      <FrameDecor frame={f.id} w={44} h={44} />
+                    </span>
                   </span>
-                  <span className={`text-2xs ${on ? 'text-brass-200' : 'text-paper-300/75'}`}>{FRAME_LABELS[f] || f}</span>
+                  <span className={`text-center text-2xs leading-tight ${on ? 'text-brass-200' : 'text-paper-300/75'}`}>{f.label}</span>
                 </button>
               )
             })}
@@ -889,15 +1001,32 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
             {FILTERS.map(f => {
               const on = (selected.filter || 'none') === f.id
               return (
-                <button key={f.id} type="button" onClick={() => updateEl(selected.id, { filter: f.id })} aria-pressed={on}
+                <button key={f.id} type="button" onClick={() => updateEl(selected.id, { filter: f.id, filterAmount: undefined })} aria-pressed={on}
                   className="flex shrink-0 flex-col items-center gap-2">
                   <span className={`block h-20 w-16 overflow-hidden rounded-xl ${on ? 'ring-2 ring-brass-400 ring-offset-2 ring-offset-night-800' : 'ring-1 ring-white/10'}`}>
-                    <img src={selected.imageUrl} alt="" className={`h-full w-full object-cover filter-${f.id}`} />
+                    <img src={selected.imageUrl} alt="" className={`h-full w-full object-cover filter-${f.id}`} style={{ filter: photoFilter({ filter: f.id, filterAmount: 99.999 }) }} />
                   </span>
                   <span className={`text-2xs ${on ? 'text-brass-200' : 'text-paper-300/75'}`}>{f.label}</span>
                 </button>
               )
             })}
+          </div>
+          <div className="space-y-1 px-5 pb-2">
+            {(selected.filter || 'none') !== 'none' && (
+              <Slider label="Strength" min={0} max={100} value={selected.filterAmount ?? 100}
+                display={`${selected.filterAmount ?? 100}%`}
+                onChange={v => updateEl(selected.id, { filterAmount: v === 100 ? undefined : v })} />
+            )}
+            {ADJUSTMENTS.map(a => (
+              <Slider key={a.key} label={a.label} min={-50} max={50} value={selected.adjust?.[a.key] || 0}
+                display={`${(selected.adjust?.[a.key] || 0) > 0 ? '+' : ''}${selected.adjust?.[a.key] || 0}`}
+                onChange={v => setAdjust(a.key, v)} />
+            ))}
+            {(selected.adjust || selected.filterAmount != null) && (
+              <div className="pt-1 text-right">
+                <button type="button" className="btn btn-sm btn-ghost-dark" onClick={() => updateEl(selected.id, { adjust: undefined, filterAmount: undefined })}>Reset adjustments</button>
+              </div>
+            )}
           </div>
         </Sheet>
       )}
@@ -947,20 +1076,46 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
               rows={4}
               className="w-full resize-none rounded-2xl border border-white/10 px-4 py-3 leading-relaxed placeholder:text-ink-400 focus:border-brass-400/60 focus:outline-none"
               style={{
-                background: background,
-                color: textOverlayEl.color, fontFamily: textOverlayEl.fontFamily,
+                background: background.startsWith('#') ? background : isDarkPaper(background) ? '#26223a' : '#fffdf8',
+                color: textOverlayEl.color, fontFamily: fontCss(textOverlayEl.fontFamily),
+                textAlign: textOverlayEl.align || 'left', fontWeight: textOverlayEl.bold ? 700 : undefined,
                 fontSize: Math.min(Math.max(textOverlayEl.fontSize, 16), 30),
               }}
             />
 
             <div className="hide-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
               {FONTS.map(f => (
-                <button key={f} type="button" aria-pressed={textOverlayEl.fontFamily === f}
-                  onClick={() => updateEl(textOverlayEl.id, { fontFamily: f })}
-                  className="chip text-sm" style={{ fontFamily: f }}>
-                  {f}
+                <button key={f.id} type="button" aria-pressed={textOverlayEl.fontFamily === f.id}
+                  onClick={() => updateEl(textOverlayEl.id, { fontFamily: f.id })}
+                  className="chip text-[15px]" style={{ fontFamily: fontCss(f.id) }}>
+                  {f.label}
                 </button>
               ))}
+            </div>
+
+            <div className="hide-scrollbar -mx-4 mt-3 flex items-center gap-2 overflow-x-auto px-4">
+              {[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']].map(([v, label]) => (
+                <button key={v} type="button" className="chip" aria-pressed={(textOverlayEl.align || 'left') === v}
+                  onClick={() => updateEl(textOverlayEl.id, { align: v === 'left' ? undefined : v })}>
+                  <AlignGlyph align={v} />
+                  <span className="sr-only">{label}</span>
+                </button>
+              ))}
+              <button type="button" className="chip font-bold" aria-pressed={!!textOverlayEl.bold}
+                onClick={() => updateEl(textOverlayEl.id, { bold: textOverlayEl.bold ? undefined : true })}>B<span className="sr-only">old</span></button>
+              <span className="mx-1 h-6 w-px shrink-0 bg-white/10" aria-hidden="true" />
+              <span className="shrink-0 text-2xs text-paper-300/60">Highlight</span>
+              {HIGHLIGHTS.map(h => {
+                const on = (textOverlayEl.highlight || null) === h
+                return (
+                  <button key={h || 'none'} type="button" aria-pressed={on} aria-label={h ? `Highlight ${h}` : 'No highlight'}
+                    onClick={() => updateEl(textOverlayEl.id, { highlight: h || undefined })}
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${on ? 'ring-2 ring-brass-400 ring-offset-2 ring-offset-night-800' : 'ring-1 ring-white/20'}`}
+                    style={{ background: h || 'transparent' }}>
+                    {!h && <Icon name="close" size={14} className="text-paper-300/70" />}
+                  </button>
+                )
+              })}
             </div>
 
             <div className="mt-3 flex items-center gap-3">
@@ -1040,5 +1195,52 @@ function DockButton({ icon, label, onClick, active, primary, tone, disabled }) {
       </span>
       <span className="text-2xs font-medium leading-none">{label}</span>
     </button>
+  )
+}
+
+function PaperRow({ title, papers, value, onPick }) {
+  return (
+    <>
+      <p className="mb-2 mt-3 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/55 first:mt-0">{title}</p>
+      <div className="hide-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+        {papers.map(p => {
+          const on = value === p.id
+          return (
+            <button key={p.id} type="button" onClick={() => onPick(p.id)} aria-pressed={on} className="flex w-14 shrink-0 flex-col items-center gap-1.5">
+              <span
+                className={`flex h-16 w-12 items-center justify-center rounded-md shadow-md transition ${on ? 'ring-2 ring-brass-400 ring-offset-2 ring-offset-night-800' : 'ring-1 ring-white/15'}`}
+                style={{ background: paperCss(p.id) }}
+              >
+                {on && <Icon name="check" size={18} strokeWidth={2.5} className={isDarkPaper(p.id) ? 'text-white' : 'text-ink-900'} />}
+              </span>
+              <span className={`text-center text-2xs leading-tight ${on ? 'text-brass-200' : 'text-paper-300/70'}`}>{p.label}</span>
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+function Slider({ label, min, max, value, display, onChange }) {
+  const id = `sl-${label.toLowerCase()}`
+  return (
+    <div className="flex items-center gap-3">
+      <label htmlFor={id} className="w-24 shrink-0 text-xs text-paper-200/85">{label}</label>
+      <input id={id} type="range" className="range" min={min} max={max} step={1} value={value}
+        onChange={e => onChange(+e.target.value)} />
+      <span className="w-10 shrink-0 text-right text-xs tabular-nums text-paper-300/70">{display}</span>
+    </div>
+  )
+}
+
+function AlignGlyph({ align }) {
+  const rows = align === 'left' ? [[2, 14], [2, 10], [2, 14], [2, 8]]
+    : align === 'right' ? [[2, 14], [6, 10], [2, 14], [8, 8]]
+    : [[2, 14], [4, 10], [2, 14], [5, 8]]
+  return (
+    <svg width="16" height="14" viewBox="0 0 18 14" aria-hidden="true" fill="currentColor">
+      {rows.map(([x, w], i) => <rect key={i} x={x} y={i * 3.5 + 0.5} width={w} height={1.8} rx={0.9} />)}
+    </svg>
   )
 }
