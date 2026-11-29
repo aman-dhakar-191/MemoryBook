@@ -918,7 +918,7 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel, 
       )}
 
       {sheet === 'bg' && (
-        <Sheet title="Paper" onClose={closeSheets}>
+        <Sheet title="Paper" onClose={closeSheets} clearScrim>
           <div className="max-h-[60vh] overflow-y-auto px-4 pb-3 pt-1">
             <PaperRow title="Plain" papers={PLAIN_PAPERS} value={background} onPick={setBackground} />
             <PaperRow title="Textures" papers={TEXTURE_PAPERS} value={background} onPick={setBackground} />
@@ -968,7 +968,7 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel, 
       )}
 
       {sheet === 'frame' && isPhoto && (
-        <Sheet title="Frame" onClose={closeSheets}>
+        <Sheet title="Frame" onClose={closeSheets} clearScrim>
           <div className="flex items-center gap-2 px-4 pb-3">
             <span className="mr-1 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/55">Photo</span>
             <button type="button" className="chip" aria-pressed={selected.fit !== 'cover'} onClick={() => updateEl(selected.id, { fit: 'contain' })}>Fit whole photo</button>
@@ -996,7 +996,7 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel, 
       )}
 
       {sheet === 'filter' && isPhoto && (
-        <Sheet title="Filter" onClose={closeSheets}>
+        <Sheet title="Filter" onClose={closeSheets} clearScrim>
           <div className="hide-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 pt-1">
             {FILTERS.map(f => {
               const on = (selected.filter || 'none') === f.id
@@ -1109,7 +1109,11 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel, 
                 const on = (textOverlayEl.highlight || null) === h
                 return (
                   <button key={h || 'none'} type="button" aria-pressed={on} aria-label={h ? `Highlight ${h}` : 'No highlight'}
-                    onClick={() => updateEl(textOverlayEl.id, { highlight: h || undefined })}
+                    onClick={() => {
+                      const dark = h === '#1F1A17'
+                      const darkText = ['#222222', '#333333', '#4A3B30', '#1F1A17'].includes((textOverlayEl.color || '').toUpperCase().replace(/^#([0-9A-F]+)$/, '#$1'))
+                      updateEl(textOverlayEl.id, { highlight: h || undefined, ...(dark && darkText ? { color: '#FFFFFF' } : {}) })
+                    }}
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${on ? 'ring-2 ring-brass-400 ring-offset-2 ring-offset-night-800' : 'ring-1 ring-white/20'}`}
                     style={{ background: h || 'transparent' }}>
                     {!h && <Icon name="close" size={14} className="text-paper-300/70" />}

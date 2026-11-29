@@ -2,7 +2,8 @@ import { useEffect, useId } from 'react'
 import Icon from './Icon'
 
 // Bottom sheet on phones, floating panel on wider screens. Closes on scrim tap and Escape.
-export default function Sheet({ title, subtitle, onClose, children, className = '', zIndex }) {
+// clearScrim keeps the page behind fully visible, for sheets that change it live.
+export default function Sheet({ title, subtitle, onClose, children, className = '', zIndex, clearScrim = false }) {
   const titleId = useId()
   useEffect(() => {
     const onKey = e => { if (e.key === 'Escape') onClose?.() }
@@ -12,7 +13,7 @@ export default function Sheet({ title, subtitle, onClose, children, className = 
 
   return (
     <>
-      <div className="scrim" style={zIndex ? { zIndex: zIndex - 1 } : undefined} onClick={onClose} />
+      <div className={`scrim ${clearScrim ? '!bg-transparent' : ''}`} style={zIndex ? { zIndex: zIndex - 1 } : undefined} onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
