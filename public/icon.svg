@@ -1,17 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#1a1a2e"/>
-  <rect x="60" y="110" width="170" height="300" rx="12" fill="#252540"/>
-  <rect x="282" y="110" width="170" height="300" rx="12" fill="#202035"/>
-  <rect x="228" y="110" width="56" height="300" rx="6" fill="#30304a"/>
-  <rect x="84" y="148" width="124" height="90" rx="8" fill="#1d4ed8" opacity="0.55"/>
-  <circle cx="114" cy="172" r="14" fill="#93c5fd" opacity="0.9"/>
-  <path d="M84 222 l32-22 l28 20 l26-16 l38 18" fill="#1d4ed8" opacity="0.75" stroke="none"/>
-  <path d="M84 222 l32-22 l28 20 l26-16 l38 18 v10 h-124 z" fill="#1d4ed8" opacity="0.5"/>
-  <path d="M194 156 c0-10 10-10 10 0 c0-10 10-10 10 0 l-10 14 z" fill="#f43f5e"/>
-  <rect x="302" y="165" width="106" height="10" rx="5" fill="#3b3b5a"/>
-  <rect x="302" y="192" width="76" height="10" rx="5" fill="#3b3b5a"/>
-  <rect x="302" y="219" width="90" height="10" rx="5" fill="#3b3b5a"/>
-  <rect x="302" y="255" width="106" height="72" rx="8" fill="#1d4ed8" opacity="0.35"/>
-  <circle cx="342" cy="276" r="10" fill="#93c5fd" opacity="0.7"/>
-  <path d="M302 310 l22-16 l20 14 l18-11 l46 13" fill="#1d4ed8" opacity="0.6" stroke="none"/>
+  <rect width="512" height="512" rx="112" fill="#6E2F18"/>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <defs>
+    <radialGradient id="g" cx="30%" cy="20%" r="90%">
+      <stop offset="0" stop-color="#fff" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".25"/>
+    </radialGradient>
+  </defs>
+  <path d="M128 140c40-14 88-12 128 14 40-26 88-28 128-14v236c-40-14-88-12-128 14-40-26-88-28-128-14z" fill="#FDFAF4"/>
+  <path d="M256 154v236" stroke="#C1964A" stroke-width="10" stroke-linecap="round"/>
+  <path d="M256 222c-14-22-48-18-48 8 0 24 48 50 48 50s48-26 48-50c0-26-34-30-48-8z" fill="#A9573A"/>
 </svg>

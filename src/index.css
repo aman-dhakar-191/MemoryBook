@@ -2,25 +2,107 @@
 @tailwind components;
 @tailwind utilities;
 
-*, *::before, *::after {
-  box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html { color-scheme: light; }
+
+  body {
+    @apply bg-paper-100 text-ink-900 font-sans antialiased;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, select, input, textarea {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  button:disabled { cursor: not-allowed; }
+
+  :focus-visible {
+    outline: 2px solid theme('colors.brass.400');
+    outline-offset: 2px;
+  }
+
+  img { -webkit-user-drag: none; }
 }
 
-body {
-  font-family: 'Inter', sans-serif;
-  overscroll-behavior: none;
-  -webkit-text-size-adjust: 100%;
+@layer components {
+  /* Buttons */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full font-medium transition
+           duration-150 select-none whitespace-nowrap disabled:opacity-50
+           active:scale-[.97] motion-reduce:active:scale-100;
+  }
+  .btn-md { @apply h-11 px-5 text-sm; }
+  .btn-sm { @apply h-9 px-4 text-sm; }
+  .btn-lg { @apply h-12 px-6 text-base; }
+  .btn-primary { @apply bg-leather-600 text-paper-50 shadow-sm hover:bg-leather-700; }
+  .btn-brass { @apply bg-brass-300 text-night-900 hover:bg-brass-200; }
+  .btn-ghost-dark { @apply text-paper-200 hover:bg-white/10; }
+  .btn-outline-dark { @apply border border-white/15 text-paper-100 hover:bg-white/10; }
+  .btn-quiet { @apply bg-paper-200/70 text-ink-900 hover:bg-paper-200; }
+  .btn-danger { @apply bg-danger-500 text-white hover:bg-danger-600; }
+
+  /* Square icon button with a 44px hit area */
+  .icon-btn {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition
+           duration-150 disabled:opacity-40 active:scale-95 motion-reduce:active:scale-100;
+  }
+
+  /* Bottom sheets / dialogs */
+  .sheet {
+    @apply fixed inset-x-0 bottom-0 z-[100] mx-auto w-full max-w-xl rounded-t-sheet
+           bg-night-800 text-paper-100 shadow-float animate-sheet-in
+           motion-reduce:animate-none;
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+  .sheet-handle { @apply mx-auto mt-2.5 mb-1 h-1 w-10 rounded-full bg-white/20; }
+  .scrim { @apply fixed inset-0 z-[90] bg-black/55 animate-fade-in motion-reduce:animate-none; }
+
+  .chip {
+    @apply inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/10
+           bg-white/5 px-3.5 text-xs font-medium text-paper-200 transition hover:bg-white/10;
+  }
+  .chip[aria-pressed='true'] { @apply border-brass-400 bg-brass-400/15 text-brass-200; }
+
+  .skeleton { @apply relative overflow-hidden bg-paper-200; }
+  .skeleton::after {
+    content: '';
+    @apply absolute inset-0 -translate-x-full animate-shimmer motion-reduce:animate-none;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+  }
 }
 
-button, select, input {
-  touch-action: manipulation;
-  font-family: inherit;
-}
+@layer utilities {
+  .hide-scrollbar::-webkit-scrollbar { display: none; }
+  .hide-scrollbar { scrollbar-width: none; }
+  .pt-safe { padding-top: env(safe-area-inset-top); }
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 
-/* Hide scrollbars on mobile panels */
-.hide-scrollbar::-webkit-scrollbar { display: none; }
-.hide-scrollbar { scrollbar-width: none; }
+  /* Leather-bound cover surface */
+  .leather {
+    background-color: theme('colors.leather.600');
+    background-image:
+      radial-gradient(120% 80% at 30% 20%, rgba(255,255,255,.10), transparent 60%),
+      radial-gradient(90% 70% at 80% 100%, rgba(0,0,0,.35), transparent 70%),
+      repeating-linear-gradient(115deg, rgba(0,0,0,.035) 0 2px, transparent 2px 5px);
+  }
+  .foil {
+    color: theme('colors.brass.300');
+    text-shadow: 0 1px 0 rgba(0,0,0,.45), 0 -1px 0 rgba(255,240,200,.15);
+  }
+  .reading-room {
+    background-color: theme('colors.night.900');
+    background-image:
+      radial-gradient(70% 55% at 50% 45%, rgba(217,178,106,.10), transparent 70%),
+      radial-gradient(120% 90% at 50% 120%, rgba(0,0,0,.6), transparent 60%);
+  }
+}
 
 /* ── Frames ── */
 .frame-classic {

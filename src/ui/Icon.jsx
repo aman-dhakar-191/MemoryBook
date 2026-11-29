@@ -1,0 +1,53 @@
+// Minimal line-icon set (24×24, 1.75 stroke) so the UI doesn't depend on emoji rendering.
+const PATHS = {
+  back: 'M15 18l-6-6 6-6',
+  chevronLeft: 'M15 18l-6-6 6-6',
+  chevronRight: 'M9 18l6-6-6-6',
+  plus: 'M12 5v14M5 12h14',
+  close: 'M18 6L6 18M6 6l12 12',
+  check: 'M20 6L9 17l-5-5',
+  image: 'M4 5h16v14H4zM4 15l4.5-4.5a1.5 1.5 0 012 0L16 16M14 13l1.5-1.5a1.5 1.5 0 012 0L20 14M15.5 8.5h.01',
+  images: 'M7 3h13v13H7zM4 7v13h13M7 12l3-3 3 3 2-2 5 5M16 7.5h.01',
+  trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4h6v3',
+  pencil: 'M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z',
+  type: 'M5 6V4h14v2M12 4v16M9 20h6',
+  smile: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2M9 9.5h.01M15 9.5h.01',
+  layout: 'M4 4h16v16H4zM4 12h16M12 4v8',
+  palette: 'M12 21a9 9 0 110-18c5 0 9 3.6 9 8 0 2.8-2.2 4-4 4h-2a2 2 0 00-1.4 3.4A1.5 1.5 0 0112 21zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01M17 11h.01',
+  frame: 'M3 3h18v18H3zM7 7h10v10H7z',
+  filter: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 3v18M12 8l6.5-3M12 13l8.5-2.5M12 18l6.5-1',
+  layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
+  bringFront: 'M8 8h12v12H8zM4 16V4h12',
+  sendBack: 'M4 4h12v12H4zM8 20h12V8',
+  up: 'M12 19V5M5 12l7-7 7 7',
+  down: 'M12 5v14M19 12l-7 7-7-7',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  book: 'M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5zM12 6v13.5',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
+  minus: 'M5 12h14',
+  rotate: 'M20 12a8 8 0 11-2.3-5.6M20 4v4h-4',
+  alert: 'M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 001.7 3h16.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
+  hash: 'M5 9h14M5 15h14M10 3L8 21M16 3l-2 18',
+}
+
+export default function Icon({ name, size = 20, strokeWidth = 1.75, className = '', ...rest }) {
+  const d = PATHS[name]
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className={className}
+      {...rest}
+    >
+      {d && <path d={d} />}
+    </svg>
+  )
+}
