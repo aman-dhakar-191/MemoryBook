@@ -7,9 +7,12 @@ import BookPage from '../components/BookPage'
 import PageEditor from './PageEditor'
 import Icon from '../ui/Icon'
 import Dialog from '../ui/Dialog'
-import { paperCss } from '../lib/look'
+import { paperCss, coverStyle, defaultPaper } from '../lib/look'
 import AutoArrange from '../components/AutoArrange'
 import ShareSheet from '../components/ShareSheet'
+import AlbumLookSheet from '../components/AlbumLookSheet'
+import PagesSheet from '../components/PagesSheet'
+import PrintBook from '../components/PrintBook'
 
 // Page content is authored on a fixed 460×640 canvas (saved element coordinates
 // depend on it). The book itself is sized to the screen and the content is scaled.
@@ -44,6 +47,9 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
   const viewOnly = !addOk
   const [shareOpen, setShareOpen] = useState(false)
   const [confirmLeave, setConfirmLeave] = useState(false)
+  const [lookOpen, setLookOpen] = useState(false)
+  const [pagesOpen, setPagesOpen] = useState(false)
+  const [printOpen, setPrintOpen] = useState(false)
   const bookRef = useRef()
   const [pages, setPages] = useState([])
   const [loading, setLoading] = useState(true)
@@ -144,7 +150,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
   }
 
   async function handleAddPage() {
-    const page = await addPage(album.id, pages.length)
+    const page = await addPage(album.id, pages.length, defaultPaper(album))
     setPages(prev => [...prev, page])
   }
 
@@ -328,7 +334,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
               <Icon name="share" size={21} />
             </button>
           )}
-          {(editAll || isMember) && (
+          {(
           <div className="relative">
             <button
               type="button"
@@ -356,6 +362,15 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
                     {uploadingCover ? 'Uploading cover…' : coverUrl ? 'Change cover photo' : 'Set cover photo'}
                   </button>
                   )}
+                  {editAll && (
+                    <MenuItem icon="palette" onClick={() => { setMenuOpen(false); setLookOpen(true) }}>Album look</MenuItem>
+                  )}
+                  {editAll && pages.length > 0 && (
+                    <MenuItem icon="layers" onClick={() => { setMenuOpen(false); setPagesOpen(true) }}>Move, copy or delete pages</MenuItem>
+                  )}
+                  {pages.length > 0 && (
+                    <MenuItem icon="download" onClick={() => { setMenuOpen(false); setPrintOpen(true) }}>Save as PDF</MenuItem>
+                  )}
                   {role === 'owner' && (
                     <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); setShareOpen(true) }}
                       className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-paper-100 hover:bg-white/5">
@@ -363,7 +378,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
                       Share and people
                     </button>
                   )}
-                  {editAll && (isOwner || isMember) && <div className="mx-4 my-1 h-px bg-white/10" />}
+                  {(isOwner || isMember) && <div className="mx-4 my-1 h-px bg-white/10" />}
                   {isOwner && (
                   <button
                     role="menuitem"
@@ -404,7 +419,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
         ) : (
           <div style={{ width: spread ? pageW * 2 : pageW, height: pageH }} className="relative">
             <HTMLFlipBook
-              key={`${pages.length}-${pageW}-${spread}`}
+              key={`${pages.map(p => p.id).join('.')}-${pageW}-${spread}-${album.theme?.cover || ''}-${coverUrl || ''}`}
               ref={bookRef}
               width={pageW}
               height={pageH}
@@ -421,7 +436,9 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
               onFlip={handleFlip}
             >
               {/* Front cover */}
-              <FlipPage w={pageW} h={pageH} className="leather relative">
+              <FlipPage w={pageW} h={pageH} className="relative isolate">
+                {/* The flip library rewrites the page's own style, so the colour sits on a layer inside it. */}
+                <div className="leather absolute inset-0 -z-10" style={coverStyle(album)} />
                 <div className="absolute inset-y-0 left-0 z-10 w-[5%] bg-gradient-to-r from-black/50 to-transparent" />
                 {coverUrl ? (
                   <>
@@ -491,7 +508,9 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
               )}
 
               {/* Back cover */}
-              <FlipPage w={pageW} h={pageH} className="leather relative">
+              <FlipPage w={pageW} h={pageH} className="relative isolate">
+                {/* The flip library rewrites the page's own style, so the colour sits on a layer inside it. */}
+                <div className="leather absolute inset-0 -z-10" style={coverStyle(album)} />
                 <div className="absolute inset-y-0 right-0 w-[5%] bg-gradient-to-l from-black/50 to-transparent" />
                 <div className="absolute inset-x-0 bottom-[8%] flex flex-col items-center gap-2 text-brass-300/50">
                   <Icon name="book" size={22} />
@@ -591,6 +610,21 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
         />
       )}
 
+      {lookOpen && (
+        <AlbumLookSheet album={album} onClose={() => setLookOpen(false)} onAlbumUpdate={onAlbumUpdate} />
+      )}
+
+      {pagesOpen && (
+        <PagesSheet
+          album={album}
+          pages={pages}
+          onClose={() => setPagesOpen(false)}
+          onOpenPage={i => { setPagesOpen(false); setTimeout(() => bookRef.current?.pageFlip().flip(i + 1), 120) }}
+        />
+      )}
+
+      {printOpen && <PrintBook album={album} pages={pages} onClose={() => setPrintOpen(false)} />}
+
       {shareOpen && (
         <ShareSheet album={album} onClose={() => setShareOpen(false)} onAlbumUpdate={onAlbumUpdate} />
       )}
@@ -631,5 +665,15 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
         />
       )}
     </div>
+  )
+}
+
+function MenuItem({ icon, onClick, children }) {
+  return (
+    <button role="menuitem" type="button" onClick={onClick}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-paper-100 hover:bg-white/5">
+      <Icon name={icon} size={18} className="text-brass-300" />
+      {children}
+    </button>
   )
 }

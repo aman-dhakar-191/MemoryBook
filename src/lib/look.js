@@ -152,3 +152,29 @@ export const FONTS = [
 ]
 
 export const HIGHLIGHTS = [null, '#FDE68A', '#FBCFE8', '#BBF7D0', '#BAE6FD', '#FFFFFF', '#1F1A17']
+
+// ── Album covers ────────────────────────────────────────────────────────────
+// album.theme = { cover: <id>, paper: <page background for new pages> }
+export const COVERS = [
+  { id: 'leather', label: 'Leather', color: '#8a3f22' },
+  { id: 'oxblood', label: 'Oxblood', color: '#6b1f24' },
+  { id: 'rose', label: 'Rose', color: '#a2525e' },
+  { id: 'plum', label: 'Plum', color: '#4e2a4a' },
+  { id: 'navy', label: 'Navy', color: '#1f3354' },
+  { id: 'teal', label: 'Teal', color: '#1f4f55' },
+  { id: 'forest', label: 'Forest', color: '#2e4a37' },
+  { id: 'olive', label: 'Olive', color: '#5b5a2c' },
+  { id: 'mustard', label: 'Mustard', color: '#9c7424' },
+  { id: 'charcoal', label: 'Charcoal', color: '#2c2a29' },
+]
+
+/** Inline style for an album cover; the .leather class supplies the texture. */
+export function coverStyle(album) {
+  const c = COVERS.find(x => x.id === album?.theme?.cover)
+  return c ? { backgroundColor: c.color } : undefined
+}
+
+/** Paper for a new page in this album. */
+export function defaultPaper(album) {
+  return album?.theme?.paper || '#fffdf8'
+}

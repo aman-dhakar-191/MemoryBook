@@ -1,3 +1,5 @@
+import { coverStyle } from '../lib/look'
+
 function formatDate(ts) {
   const d = ts?.toDate ? ts.toDate() : ts instanceof Date ? ts : null
   if (!d) return null
@@ -20,7 +22,7 @@ export default function AlbumCard({ album, onClick }) {
         <div className="absolute inset-y-[1.5%] right-[-2.5px] left-3 rounded-r-lg border-r border-paper-300 bg-paper-100" />
 
         {/* cover */}
-        <div className="leather absolute inset-0 overflow-hidden rounded-l-[4px] rounded-r-lg shadow-book transition duration-300 ease-out group-hover:-translate-y-1 group-hover:shadow-lift group-active:translate-y-0 motion-reduce:transition-none">
+        <div style={coverStyle(album)} className="leather absolute inset-0 overflow-hidden rounded-l-[4px] rounded-r-lg shadow-book transition duration-300 ease-out group-hover:-translate-y-1 group-hover:shadow-lift group-active:translate-y-0 motion-reduce:transition-none">
           {/* spine + hinge */}
           <div className="absolute inset-y-0 left-0 z-10 w-[9%] bg-gradient-to-r from-black/45 via-black/20 to-transparent" />
           <div className="absolute inset-y-0 left-[9%] z-10 w-px bg-white/10" />

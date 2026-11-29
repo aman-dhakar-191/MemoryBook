@@ -77,6 +77,55 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
   const selected = elements.find(e => e.id === selectedId)
   const textOverlayEl = elements.find(e => e.id === textOverlayId)
 
+  // ── Undo / redo ──
+  // Changes are recorded once they settle (so a drag is one step, not a hundred).
+  const histRef = useRef({ stack: [{ elements: page.elements || [], background: page.background || '#fffdf8' }], idx: 0 })
+  const [, setHistTick] = useState(0)
+  function recordNow(els, bg) {
+    const h = histRef.current
+    const cur = h.stack[h.idx]
+    if (cur.elements === els && cur.background === bg) return
+    h.stack = h.stack.slice(0, h.idx + 1).concat({ elements: els, background: bg }).slice(-60)
+    h.idx = h.stack.length - 1
+    setHistTick(x => x + 1)
+  }
+  useEffect(() => {
+    const t = setTimeout(() => recordNow(elements, background), 350)
+    return () => clearTimeout(t)
+  }, [elements, background])
+  function restore(snap) {
+    setElements(snap.elements)
+    setBackground(snap.background)
+    if (selectedId && !snap.elements.some(e => e.id === selectedId)) setSelectedId(null)
+    setHistTick(x => x + 1)
+  }
+  function undo() {
+    recordNow(elements, background)
+    const h = histRef.current
+    if (h.idx === 0) return
+    h.idx -= 1
+    restore(h.stack[h.idx])
+  }
+  function redo() {
+    const h = histRef.current
+    if (h.idx >= h.stack.length - 1) return
+    h.idx += 1
+    restore(h.stack[h.idx])
+  }
+  const hNow = histRef.current
+  const canUndo = hNow.idx > 0 || hNow.stack[hNow.idx].elements !== elements || hNow.stack[hNow.idx].background !== background
+  const canRedo = hNow.idx < hNow.stack.length - 1
+  useEffect(() => {
+    const onKey = e => {
+      if (!(e.ctrlKey || e.metaKey) || e.target.closest?.('input, textarea, [contenteditable="true"]')) return
+      const k = e.key.toLowerCase()
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo() }
+      else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   function closeSheets() { setSheet(null) }
   function toggleSheet(name) { setSheet(v => (v === name ? null : name)) }
   function deselect() { setSelectedId(null); setTextOverlayId(null); closeSheets() }
@@ -558,6 +607,12 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
               {uploadCount.total > 1 ? `${uploadCount.done}/${uploadCount.total}` : 'Uploading'}
             </span>
           )}
+          <button type="button" onClick={undo} disabled={!canUndo} className="icon-btn btn-ghost-dark disabled:opacity-30" aria-label="Undo">
+            <Icon name="undo" size={20} />
+          </button>
+          <button type="button" onClick={redo} disabled={!canRedo} className="icon-btn btn-ghost-dark mr-1 disabled:opacity-30" aria-label="Redo">
+            <Icon name="redo" size={20} />
+          </button>
           <button type="button" onClick={handleSave} disabled={saving || uploading} className="btn btn-sm btn-brass px-4">
             <Icon name="check" size={17} strokeWidth={2.25} />
             {saving ? 'Saving…' : 'Save'}
