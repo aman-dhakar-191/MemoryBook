@@ -436,7 +436,9 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
               onFlip={handleFlip}
             >
               {/* Front cover */}
-              <FlipPage w={pageW} h={pageH} className="leather relative" style={coverStyle(album)}>
+              <FlipPage w={pageW} h={pageH} className="relative isolate">
+                {/* The flip library rewrites the page's own style, so the colour sits on a layer inside it. */}
+                <div className="leather absolute inset-0 -z-10" style={coverStyle(album)} />
                 <div className="absolute inset-y-0 left-0 z-10 w-[5%] bg-gradient-to-r from-black/50 to-transparent" />
                 {coverUrl ? (
                   <>
@@ -506,7 +508,9 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
               )}
 
               {/* Back cover */}
-              <FlipPage w={pageW} h={pageH} className="leather relative" style={coverStyle(album)}>
+              <FlipPage w={pageW} h={pageH} className="relative isolate">
+                {/* The flip library rewrites the page's own style, so the colour sits on a layer inside it. */}
+                <div className="leather absolute inset-0 -z-10" style={coverStyle(album)} />
                 <div className="absolute inset-y-0 right-0 w-[5%] bg-gradient-to-l from-black/50 to-transparent" />
                 <div className="absolute inset-x-0 bottom-[8%] flex flex-col items-center gap-2 text-brass-300/50">
                   <Icon name="book" size={22} />
