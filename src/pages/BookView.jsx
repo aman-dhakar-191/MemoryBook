@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react'
 import HTMLFlipBook from 'react-pageflip'
 import { useDropzone } from 'react-dropzone'
 import { subscribePages, addPage, updateAlbum, deleteAlbumWithPages, leaveAlbum, canEditAll, canAddPages, canEditPage } from '../firebase/firestore'
-import { uploadPhoto } from '../firebase/storage'
+import { uploadPhotoOnce } from '../firebase/storage'
 import BookPage from '../components/BookPage'
 import PageEditor from './PageEditor'
 import Icon from '../ui/Icon'
@@ -229,7 +229,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
     if (!file) return
     setUploadingCover(true)
     try {
-      const { url } = await uploadPhoto(file, null, `memorybook/${album.id}`)
+      const { url } = await uploadPhotoOnce(file, album.id)
       setCoverUrl(url)
       await updateAlbum(album.id, { coverUrl: url })
       onAlbumUpdate?.({ ...album, coverUrl: url })
@@ -258,6 +258,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
         album={album}
         page={editingPage}
         pageNumber={idx >= 0 ? idx + 1 : null}
+        otherPages={pages.filter(p => p.id !== editingPage.id)}
         onSave={closeEditor}
         onCancel={closeEditor}
       />

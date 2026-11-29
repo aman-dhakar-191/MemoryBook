@@ -141,7 +141,7 @@ export async function updateAlbum(id, data) {
 }
 
 export async function deleteAlbumWithPages(albumId) {
-  const subs = ['pages', 'members', 'invites']
+  const subs = ['pages', 'members', 'invites', 'photos']
   for (const sub of subs) {
     try {
       const snap = await getDocs(collection(db, 'albums', albumId, sub))
@@ -212,4 +212,31 @@ export async function addPageWithContent(albumId, order, { elements = [], backgr
     order, elements, background, createdBy, createdAt: serverTimestamp(),
   })
   return { id: ref.id, order, elements, background, createdBy }
+}
+
+// Photos already uploaded to an album, keyed by a fingerprint of the file, so
+// picking the same photo again reuses the stored copy instead of uploading it twice.
+export async function findUploadedPhoto(albumId, hash) {
+  try {
+    const snap = await getDoc(doc(db, 'albums', albumId, 'photos', hash))
+    return snap.exists() ? snap.data() : null
+  } catch {
+    return null
+  }
+}
+
+export async function rememberUploadedPhoto(albumId, hash, { url, path }) {
+  await setDoc(doc(db, 'albums', albumId, 'photos', hash), {
+    url, path: path || '', createdBy: currentUid() || '', createdAt: serverTimestamp(),
+  })
+}
+
+// Every photo uploaded to the album since the fingerprint list began, newest first.
+export async function listUploadedPhotos(albumId) {
+  try {
+    const snap = await getDocs(collection(db, 'albums', albumId, 'photos'))
+    return asList(snap).sort(newestFirst)
+  } catch {
+    return []
+  }
 }

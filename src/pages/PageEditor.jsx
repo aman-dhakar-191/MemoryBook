@@ -1,8 +1,8 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { v4 as uuid } from 'uuid'
-import { updatePage } from '../firebase/firestore'
-import { uploadPhoto } from '../firebase/storage'
+import { updatePage, listUploadedPhotos } from '../firebase/firestore'
+import { uploadPhotoOnce } from '../firebase/storage'
 import Icon from '../ui/Icon'
 import Sheet from '../ui/Sheet'
 import Dialog from '../ui/Dialog'
@@ -32,7 +32,7 @@ function getImageDimensions(url) {
 const TEXT_COLORS = ['#222222', '#4A3B30', '#8A3F22', '#C1964A', '#2F5D50', '#2B4C7E', '#B23B6E', '#FFFFFF']
 
 
-export default function PageEditor({ album, page, pageNumber, onSave, onCancel }) {
+export default function PageEditor({ album, page, pageNumber, otherPages = [], onSave, onCancel }) {
   const [elements, setElements] = useState(page.elements || [])
   const [background, setBackground] = useState(page.background || '#fffdf8')
   const [selectedId, setSelectedId] = useState(null)
@@ -208,7 +208,7 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
     if (!file) return
     setUploading(true); setSaveError(null)
     try {
-      const { url } = await uploadPhoto(file, null, `memorybook/${album.id}`)
+      const { url } = await uploadPhotoOnce(file, album.id)
       setBackground(`img:${url}`)
       closeSheets()
     } catch (err) {
@@ -240,13 +240,42 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
     e.target.value = ''
     setUploading(true)
     try {
-      const { url, path } = await uploadPhoto(file, null, `memorybook/${album.id}`)
+      const { url, path } = await uploadPhotoOnce(file, album.id)
       setElements(prev => prev.map(el =>
         el.id === id ? { ...el, type: 'photo', imageUrl: url, storagePath: path, frame: el.frame || 'none', filter: 'none', fit: 'cover' } : el
       ))
     } catch (err) {
       setSaveError(`Photo failed to upload: ${err.message}`)
     } finally { setUploading(false); placeholderTarget.current = null }
+  }
+
+  async function photoElement(url, path, i = 0) {
+    const { w, h } = await getImageDimensions(url)
+    const ratio = w / h || 1
+    const maxW = 240, maxH = 220
+    let elW = maxW, elH = maxW / ratio
+    if (elH > maxH) { elH = maxH; elW = maxH * ratio }
+    return { id: uuid(), type: 'photo', imageUrl: url, storagePath: path || '', frame: 'none', filter: 'none', x: 30 + i * 22, y: 30 + i * 22, width: Math.round(elW), height: Math.round(elH), rotation: 0 }
+  }
+
+  // Photos uploaded to this album that no page uses (so a lost edit doesn't
+  // mean uploading them again).
+  const [uploaded, setUploaded] = useState([])
+  useEffect(() => { listUploadedPhotos(album.id).then(setUploaded) }, [album.id])
+  const usedUrls = new Set([album.coverUrl])
+  const addUsed = (els, bg) => {
+    for (const e of els || []) if (e.imageUrl) usedUrls.add(e.imageUrl)
+    if (typeof bg === 'string' && bg.startsWith('img:')) usedUrls.add(bg.slice(4))
+  }
+  otherPages.forEach(p => addUsed(p.elements, p.background))
+  addUsed(elements, background)
+  const unused = uploaded.filter(p => p.url && !usedUrls.has(p.url))
+
+  async function addUnused(photo) {
+    const el = await photoElement(photo.url, photo.path)
+    setElements(prev => [...prev, el])
+    setSelectedId(el.id)
+    if (unused.length <= 1) setSheet(null)
   }
 
   const onDrop = useCallback(async accepted => {
@@ -258,13 +287,9 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
     try {
       for (let i = 0; i < accepted.length; i++) {
         try {
-          const { url, path } = await uploadPhoto(accepted[i], null, `memorybook/${album.id}`)
-          const { w, h } = await getImageDimensions(url)
-          const ratio = w / h
-          const maxW = 240, maxH = 220
-          let elW = maxW, elH = maxW / ratio
-          if (elH > maxH) { elH = maxH; elW = maxH * ratio }
-          newEls.push({ id: uuid(), type: 'photo', imageUrl: url, storagePath: path, frame: 'none', filter: 'none', x: 30 + i * 22, y: 30 + i * 22, width: Math.round(elW), height: Math.round(elH), rotation: 0 })
+          const res = await uploadPhotoOnce(accepted[i], album.id)
+          newEls.push(await photoElement(res.url, res.path, i))
+          if (!res.reused) setUploaded(prev => [{ url: res.url, path: res.path }, ...prev])
           setUploadCount({ done: i + 1, total: accepted.length })
         } catch (err) {
           setSaveError(`Photo ${i + 1} failed to upload: ${err.message}`)
@@ -309,6 +334,33 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
       background !== savedStateRef.current.background
     )
   }
+
+  // The phone's back gesture and the browser's back button don't go through
+  // handleBack, so catch them here: undo the navigation and ask first.
+  const dirtyRef = useRef(isDirty)
+  dirtyRef.current = isDirty
+  useEffect(() => {
+    const editUrl = window.location.href
+    const onPop = e => {
+      if (!dirtyRef.current()) return
+      // Runs before the book's own back handlers (capture), and stops them.
+      e.stopImmediatePropagation()
+      history.pushState(history.state, '', editUrl)
+      document.activeElement?.blur()
+      setShowSavePrompt(true)
+    }
+    const onUnload = e => {
+      if (!dirtyRef.current()) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('popstate', onPop, true)
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      window.removeEventListener('popstate', onPop, true)
+      window.removeEventListener('beforeunload', onUnload)
+    }
+  }, [])
 
   async function handleSave() {
     document.activeElement?.blur()
@@ -804,7 +856,8 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
           </div>
         ) : (
           <div className="mx-auto flex max-w-2xl items-center justify-around gap-1 px-2 py-1.5">
-            <DockButton icon="images" label="Photos" primary onClick={open} disabled={uploading} />
+            <DockButton icon="images" label="Photos" primary disabled={uploading}
+              active={sheet === 'photos'} onClick={() => (unused.length ? toggleSheet('photos') : open())} />
             <DockButton icon="type" label="Text" onClick={addText} />
             <DockButton icon="smile" label="Stickers" active={sheet === 'stickers'} onClick={() => toggleSheet('stickers')} />
             <DockButton icon="layout" label="Layout" active={sheet === 'layouts'} onClick={() => toggleSheet('layouts')} />
@@ -814,6 +867,26 @@ export default function PageEditor({ album, page, pageNumber, onSave, onCancel }
       </nav>
 
       {/* ── Sheets ── */}
+      {sheet === 'photos' && (
+        <Sheet title="Photos" subtitle={`${unused.length} uploaded to this album and not on any page`} onClose={closeSheets}>
+          <div className="px-4 pb-2">
+            <button type="button" onClick={() => { closeSheets(); open() }} className="btn btn-lg btn-brass w-full">
+              <Icon name="plus" size={18} />
+              Upload new photos
+            </button>
+            <p className="mb-2 mt-4 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/55">Not used yet · tap to add</p>
+            <div className="grid max-h-[45vh] grid-cols-4 gap-2 overflow-y-auto pb-1 sm:grid-cols-6">
+              {unused.map(p => (
+                <button key={p.url} type="button" onClick={() => addUnused(p)} aria-label="Add this photo to the page"
+                  className="aspect-square overflow-hidden rounded-xl ring-1 ring-white/10 hover:ring-brass-300 focus-visible:ring-2 focus-visible:ring-brass-300">
+                  <img src={p.url.replace('/upload/', '/upload/c_fill,w_240,h_240,q_auto,f_auto/')} alt="" loading="lazy" className="h-full w-full object-cover" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </Sheet>
+      )}
+
       {sheet === 'layouts' && (
         <Sheet title="Layouts" subtitle="Your photos move into the new slots. Empty slots become tap-to-add placeholders." onClose={closeSheets}>
           <div className="grid max-h-[55vh] grid-cols-4 gap-2 overflow-y-auto px-4 pb-2 sm:grid-cols-5">

@@ -5,7 +5,7 @@ import Icon from '../ui/Icon'
 import BookPage from './BookPage'
 import { PAGE_W, PAGE_H, planPages, planToElements } from '../lib/layouts'
 import { paperCss, defaultPaper } from '../lib/look'
-import { uploadPhoto } from '../firebase/storage'
+import { uploadPhotoOnce } from '../firebase/storage'
 import { addPageWithContent } from '../firebase/firestore'
 
 const PER_PAGE = [
@@ -20,6 +20,8 @@ const PAPERS = [
 const MAX_PHOTOS = 80
 const MAX_EDGE = 2560
 const THUMB = 0.2
+
+const fileKey = f => `${f.name}|${f.size}|${f.lastModified}`
 
 function readAspect(url) {
   return new Promise(resolve => {
@@ -66,7 +68,11 @@ export default function AutoArrange({ album, startOrder, onClose, onDone }) {
   useEffect(() => () => urlsRef.current.forEach(u => URL.revokeObjectURL(u)), [])
 
   async function onFiles(e) {
-    const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('image/'))
+    const seen = new Set(photos.map(p => fileKey(p.file)))
+    const files = Array.from(e.target.files || []).filter(f => {
+      if (!f.type.startsWith('image/') || seen.has(fileKey(f))) return false
+      seen.add(fileKey(f)); return true
+    })
     e.target.value = ''
     if (!files.length) return
     setTooMany(photos.length + files.length > MAX_PHOTOS)
@@ -102,8 +108,7 @@ export default function AutoArrange({ album, startOrder, onClose, onDone }) {
       while (next < total) {
         const i = next++
         try {
-          const file = await shrink(ordered[i].file)
-          uploaded[i] = await uploadPhoto(file, null, `memorybook/${album.id}`)
+          uploaded[i] = await uploadPhotoOnce(ordered[i].file, album.id, { prepare: shrink })
         } catch {
           failed++
         }

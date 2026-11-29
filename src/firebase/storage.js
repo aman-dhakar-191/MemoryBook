@@ -1,3 +1,5 @@
+import { findUploadedPhoto, rememberUploadedPhoto } from './firestore'
+
 export function uploadPhoto(file, onProgress, folder) {
   const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
   const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET
@@ -50,4 +52,29 @@ export async function deletePhoto(token) {
     body: JSON.stringify({ token }),
   })
   if (!resp.ok) throw new Error(`Delete failed (HTTP ${resp.status})`)
+}
+
+// SHA-256 of the file's bytes, as hex. Null if the browser can't do it.
+export async function fileFingerprint(file) {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+  } catch {
+    return null
+  }
+}
+
+// Upload a photo to an album, unless the very same file was uploaded to it
+// before; then the earlier copy is reused. `prepare` can shrink the file first:
+// the fingerprint is taken from the original, so a re-pick still matches.
+export async function uploadPhotoOnce(file, albumId, { onProgress, prepare } = {}) {
+  const hash = await fileFingerprint(file)
+  if (hash) {
+    const known = await findUploadedPhoto(albumId, hash)
+    if (known?.url) return { url: known.url, path: known.path || '', reused: true }
+  }
+  const toSend = prepare ? await prepare(file) : file
+  const res = await uploadPhoto(toSend, onProgress, `memorybook/${albumId}`)
+  if (hash) rememberUploadedPhoto(albumId, hash, res).catch(() => {})
+  return res
 }
