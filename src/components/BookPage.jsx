@@ -1,35 +1,22 @@
+import PageElement from './PageElement'
+import { paperCss, isDarkPaper } from '../lib/look'
+
 export default function BookPage({ page, pageNumber, canvasW, canvasH }) {
   return (
-    <div style={{ position: 'relative', width: canvasW, height: canvasH, overflow: 'hidden', background: page.background || '#fffdf8', fontFamily: 'Inter, sans-serif' }}>
-      {(page.elements || []).map(el => (
-        <div key={el.id} style={{ position: 'absolute', left: el.x, top: el.y, width: el.width, height: el.height, transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined, pointerEvents: 'none' }}>
-          {el.type === 'photo' && (
-            <img src={el.imageUrl} alt=""
-              className={`frame-${el.frame || 'none'} filter-${el.filter || 'none'}`}
-              draggable={false}
-              style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
-          )}
-          {el.type === 'placeholder' && (
-            <div style={{ width: '100%', height: '100%', border: '1.5px dashed #ddd', background: 'rgba(0,0,0,0.015)' }} />
-          )}
-          {el.type === 'emoji' && (
-            <div style={{
-              width: '100%', height: '100%',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: Math.min(el.width, el.height) * 0.8,
-              lineHeight: 1, userSelect: 'none',
-            }}>
-              {el.content}
-            </div>
-          )}
-          {el.type === 'text' && (
-            <div style={{ fontSize: el.fontSize || 16, color: el.color || '#333', fontFamily: el.fontFamily || 'Inter, sans-serif', width: '100%', height: '100%', overflow: 'hidden', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.6 }}>
-              {el.content}
-            </div>
-          )}
-        </div>
-      ))}
-      <div style={{ position: 'absolute', bottom: 10, width: '100%', textAlign: 'center', fontSize: 10, color: '#ccc', letterSpacing: '0.08em', pointerEvents: 'none' }}>
+    <div style={{ position: 'relative', width: canvasW, height: canvasH, overflow: 'hidden', background: paperCss(page.background), fontFamily: 'Inter, sans-serif' }}>
+      {(page.elements || []).map(el => {
+        if (el.type === 'placeholder') {
+          return (
+            <div key={el.id} style={{ position: 'absolute', left: el.x, top: el.y, width: el.width, height: el.height, transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined, border: '1.5px dashed #ddd', background: 'rgba(0,0,0,0.015)' }} />
+          )
+        }
+        return (
+          <div key={el.id} style={{ position: 'absolute', left: el.x, top: el.y, width: el.width, height: el.height, transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined, pointerEvents: 'none' }}>
+            <PageElement el={el} />
+          </div>
+        )
+      })}
+      <div style={{ position: 'absolute', bottom: 10, width: '100%', textAlign: 'center', fontSize: 10, color: isDarkPaper(page.background) ? 'rgba(255,255,255,.35)' : '#ccc', letterSpacing: '0.08em', pointerEvents: 'none' }}>
         {pageNumber}
       </div>
     </div>

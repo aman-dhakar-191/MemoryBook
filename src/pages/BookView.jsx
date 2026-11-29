@@ -7,6 +7,7 @@ import BookPage from '../components/BookPage'
 import PageEditor from './PageEditor'
 import Icon from '../ui/Icon'
 import Dialog from '../ui/Dialog'
+import { paperCss } from '../lib/look'
 
 // Page content is authored on a fixed 460×640 canvas (saved element coordinates
 // depend on it). The book itself is sized to the screen and the content is scaled.
@@ -394,7 +395,7 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                 </FlipPage>
               ) : (
                 pages.map((page, i) => (
-                  <FlipPage key={page.id} w={pageW} h={pageH} style={{ background: page.background || '#fffdf8', position: 'relative' }}>
+                  <FlipPage key={page.id} w={pageW} h={pageH} style={{ background: paperCss(page.background), position: 'relative' }}>
                     <div style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${k})`, transformOrigin: 'top left' }}>
                       <BookPage page={page} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} />
                     </div>
