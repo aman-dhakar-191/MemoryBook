@@ -398,6 +398,13 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                     <div style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${k})`, transformOrigin: 'top left' }}>
                       <BookPage page={page} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} />
                     </div>
+                    {spread && (
+                      // soft gutter shading where the spread folds into the spine
+                      <div
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-y-0 w-[7%] ${i % 2 === 0 ? 'right-0 bg-gradient-to-l' : 'left-0 bg-gradient-to-r'} from-black/[.12] to-transparent`}
+                      />
+                    )}
                   </FlipPage>
                 ))
               )}
