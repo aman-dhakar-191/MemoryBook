@@ -186,6 +186,192 @@ export const STICKER_DEFS = [
       </svg>
     ),
   },
+  // ── More drawn stickers ──
+  { id: 'tape-lavender', label: 'Lavender tape', w: 170, h: 40, render: () => <Tape id="lav" base="#C9B6F2" pattern="stripes" /> },
+  { id: 'tape-coral', label: 'Coral tape', w: 170, h: 40, render: () => <Tape id="coral" base="#F6A38E" pattern="dots" /> },
+  { id: 'label-love', label: 'Love you', w: 190, h: 64, render: () => <Label text="love you" bg="#D9577A" color="#fff" font="Dancing Script" size={36} /> },
+  { id: 'label-trip', label: 'Road trip', w: 200, h: 66, render: () => <Label text="ROAD TRIP" bg="#2F6F6A" color="#FFF4E0" font="Amatic SC" size={40} /> },
+  { id: 'label-bday', label: 'Happy birthday', w: 230, h: 72, render: () => <Label text="Happy birthday" bg="#F2B84B" color="#5A3410" font="Pacifico" size={26} /> },
+  {
+    id: 'note', label: 'Sticky note', w: 150, h: 150, editable: true, defaultText: () => 'Note',
+    render: el => (
+      <svg viewBox="0 0 150 150" width="100%" height="100%">
+        <path d="M8 10 H142 V122 L120 144 H8 Z" fill="#FCE883" />
+        <path d="M142 122 L120 144 V122 Z" fill="#E2C95A" />
+        <rect x="52" y="2" width="46" height="16" fill="rgba(255,255,255,.6)" transform="rotate(-4 75 10)" />
+        <text x="75" y="84" textAnchor="middle" fontFamily="Caveat, cursive" fontWeight="700" fontSize="30" fill="#4A3B10">{el?.text || ''}</text>
+      </svg>
+    ),
+  },
+  {
+    id: 'pin', label: 'Location pin', w: 70, h: 96,     render: () => (
+      <svg viewBox="0 0 70 96" width="100%" height="100%">
+        <path d="M35 92 C35 92 6 56 6 34 C6 17 19 5 35 5 C51 5 64 17 64 34 C64 56 35 92 35 92 Z" fill="#E4574A" stroke="#A8362C" strokeWidth="3" strokeLinejoin="round" />
+        <circle cx="35" cy="34" r="12" fill="#fff" />
+      </svg>
+    ),
+  },
+  {
+    id: 'plane', label: 'Plane', w: 130, h: 80,
+    render: () => (
+      <svg viewBox="0 0 140 86" width="100%" height="100%" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 70 C24 74 40 66 52 56" stroke={ink} strokeWidth="2.5" strokeDasharray="5 6" />
+        <path d="M58 52 L132 14 L104 70 L88 52 Z" fill="#fff" stroke={ink} strokeWidth="3" />
+        <path d="M88 52 L132 14 L86 66 Z" fill="#DCE6F2" stroke={ink} strokeWidth="3" />
+      </svg>
+    ),
+  },
+  {
+    id: 'camera', label: 'Camera', w: 110, h: 84,
+    render: () => (
+      <svg viewBox="0 0 110 84" width="100%" height="100%">
+        <rect x="6" y="18" width="98" height="60" rx="10" fill="#E7DCCB" stroke={ink} strokeWidth="3" />
+        <path d="M34 18 L42 6 H68 L76 18" fill="#E7DCCB" stroke={ink} strokeWidth="3" strokeLinejoin="round" />
+        <circle cx="55" cy="48" r="20" fill="#6F8FAF" stroke={ink} strokeWidth="3" />
+        <circle cx="55" cy="48" r="9" fill="#2B3A4A" />
+        <circle cx="50" cy="43" r="3" fill="#fff" opacity=".8" />
+        <rect x="14" y="26" width="12" height="7" rx="2" fill="#E4574A" />
+      </svg>
+    ),
+  },
+  {
+    id: 'balloons', label: 'Balloons', w: 100, h: 130,
+    render: () => (
+      <svg viewBox="0 0 100 130" width="100%" height="100%">
+        <path d="M30 60 C34 84 46 100 50 126 M70 56 C66 82 54 100 50 126 M50 50 C50 80 50 100 50 126" fill="none" stroke={ink} strokeWidth="1.8" />
+        <ellipse cx="30" cy="36" rx="20" ry="24" fill="#F28B82" />
+        <ellipse cx="70" cy="34" rx="20" ry="24" fill="#8AB4F8" />
+        <ellipse cx="50" cy="26" rx="20" ry="24" fill="#FDD663" />
+        <path d="M44 14 C46 10 50 9 52 10" stroke="#fff" strokeWidth="3" strokeLinecap="round" fill="none" opacity=".7" />
+      </svg>
+    ),
+  },
+  {
+    id: 'cake', label: 'Cake', w: 100, h: 104,
+    render: () => (
+      <svg viewBox="0 0 100 104" width="100%" height="100%" strokeLinejoin="round">
+        <path d="M50 8 C46 14 46 18 50 20 C54 18 54 14 50 8 Z" fill="#F2A33A" />
+        <rect x="47" y="20" width="6" height="18" rx="2" fill="#8AB4F8" />
+        <path d="M12 52 C12 42 88 42 88 52 V94 H12 Z" fill="#F7D3DC" stroke={ink} strokeWidth="3" />
+        <path d="M12 54 C20 62 28 54 36 62 C44 54 52 62 60 54 C68 62 76 54 88 60" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
+        <path d="M6 94 H94" stroke={ink} strokeWidth="4" strokeLinecap="round" />
+        <circle cx="30" cy="78" r="3" fill="#D9577A" /><circle cx="50" cy="82" r="3" fill="#D9577A" /><circle cx="70" cy="78" r="3" fill="#D9577A" />
+      </svg>
+    ),
+  },
+  {
+    id: 'gift', label: 'Gift', w: 90, h: 96,
+    render: () => (
+      <svg viewBox="0 0 90 96" width="100%" height="100%" strokeLinejoin="round">
+        <rect x="10" y="40" width="70" height="50" fill="#8FC9A8" stroke={ink} strokeWidth="3" />
+        <rect x="5" y="28" width="80" height="16" fill="#A9D8BD" stroke={ink} strokeWidth="3" />
+        <path d="M45 28 V90" stroke="#D9577A" strokeWidth="9" />
+        <path d="M45 28 C30 8 14 16 24 26 C30 30 40 29 45 28 C50 29 60 30 66 26 C76 16 60 8 45 28 Z" fill="#F28BA8" stroke={ink} strokeWidth="2.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'moon', label: 'Moon', w: 84, h: 84,
+    render: () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <path d="M62 8 C38 12 22 34 26 58 C30 80 52 94 74 90 C80 89 86 86 90 82 C66 84 46 66 46 42 C46 28 52 16 62 8 Z" fill="#F7E3A1" stroke="#C9A24A" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M80 22 L82 28 L88 30 L82 32 L80 38 L78 32 L72 30 L78 28 Z" fill="#C9A24A" />
+      </svg>
+    ),
+  },
+  {
+    id: 'rainbow', label: 'Rainbow', w: 130, h: 76,
+    render: () => (
+      <svg viewBox="0 0 130 76" width="100%" height="100%" fill="none" strokeLinecap="round">
+        <path d="M14 70 A51 51 0 0 1 116 70" stroke="#F28B82" strokeWidth="10" />
+        <path d="M26 70 A39 39 0 0 1 104 70" stroke="#FDD663" strokeWidth="10" />
+        <path d="M38 70 A27 27 0 0 1 92 70" stroke="#81C995" strokeWidth="10" />
+        <path d="M50 70 A15 15 0 0 1 80 70" stroke="#8AB4F8" strokeWidth="10" />
+      </svg>
+    ),
+  },
+  {
+    id: 'butterfly', label: 'Butterfly', w: 100, h: 84,
+    render: () => (
+      <svg viewBox="0 0 100 84" width="100%" height="100%" strokeLinejoin="round">
+        <path d="M50 40 C40 8 8 2 6 22 C4 38 26 44 48 44 Z" fill="#C9B6F2" stroke={ink} strokeWidth="2.5" />
+        <path d="M50 40 C60 8 92 2 94 22 C96 38 74 44 52 44 Z" fill="#C9B6F2" stroke={ink} strokeWidth="2.5" />
+        <path d="M48 46 C30 46 14 56 20 70 C26 80 42 70 48 52 Z" fill="#F4A6C0" stroke={ink} strokeWidth="2.5" />
+        <path d="M52 46 C70 46 86 56 80 70 C74 80 58 70 52 52 Z" fill="#F4A6C0" stroke={ink} strokeWidth="2.5" />
+        <path d="M50 30 V70" stroke={ink} strokeWidth="4" strokeLinecap="round" />
+        <path d="M50 30 C46 20 42 16 38 14 M50 30 C54 20 58 16 62 14" fill="none" stroke={ink} strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'leaves', label: 'Leaves', w: 120, h: 70,
+    render: () => (
+      <svg viewBox="0 0 120 70" width="100%" height="100%" strokeLinejoin="round">
+        <path d="M6 58 C40 54 80 40 114 12" fill="none" stroke="#5E8C5A" strokeWidth="3" strokeLinecap="round" />
+        {[[28, 54, -30], [48, 48, 20], [64, 40, -40], [80, 32, 15], [96, 22, -45]].map(([x, y, r], i) => (
+          <ellipse key={i} cx={x} cy={y - 10} rx="7" ry="13" fill={i % 2 ? '#9CCB8E' : '#7DB36E'} stroke="#4E7A4A" strokeWidth="1.5" transform={`rotate(${r} ${x} ${y})`} />
+        ))}
+      </svg>
+    ),
+  },
+  {
+    id: 'coffee', label: 'Coffee', w: 90, h: 96,
+    render: () => (
+      <svg viewBox="0 0 90 96" width="100%" height="100%" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M30 6 C24 14 36 18 30 26 M46 6 C40 14 52 18 46 26" fill="none" stroke="#B7A38A" strokeWidth="3" />
+        <path d="M12 36 H66 L60 84 C60 88 56 90 52 90 H26 C22 90 18 88 18 84 Z" fill="#F3EDE3" stroke={ink} strokeWidth="3" />
+        <path d="M66 46 C82 44 84 66 64 68" fill="none" stroke={ink} strokeWidth="3" />
+        <path d="M30 60 C30 54 39 52 39 58 C39 52 48 54 48 60 C48 66 39 72 39 72 C39 72 30 66 30 60 Z" fill="#D9577A" />
+      </svg>
+    ),
+  },
+  {
+    id: 'crown', label: 'Crown', w: 100, h: 70,
+    render: () => (
+      <svg viewBox="0 0 100 70" width="100%" height="100%" strokeLinejoin="round">
+        <path d="M8 60 L14 18 L32 38 L50 8 L68 38 L86 18 L92 60 Z" fill="#F7D774" stroke="#C99A2E" strokeWidth="3.5" />
+        <circle cx="14" cy="16" r="5" fill="#F28B82" /><circle cx="50" cy="7" r="5" fill="#8AB4F8" /><circle cx="86" cy="16" r="5" fill="#F28B82" />
+      </svg>
+    ),
+  },
+  {
+    id: 'music', label: 'Music', w: 90, h: 84,
+    render: () => (
+      <svg viewBox="0 0 90 84" width="100%" height="100%" fill={ink}>
+        <path d="M30 14 L78 4 V58" fill="none" stroke={ink} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M30 14 V68" fill="none" stroke={ink} strokeWidth="4" />
+        <ellipse cx="20" cy="68" rx="11" ry="8" transform="rotate(-20 20 68)" />
+        <ellipse cx="68" cy="58" rx="11" ry="8" transform="rotate(-20 68 58)" />
+      </svg>
+    ),
+  },
+  {
+    id: 'xoxo', label: 'xoxo', w: 130, h: 60,
+    render: () => (
+      <svg viewBox="0 0 130 60" width="100%" height="100%">
+        <text x="65" y="44" textAnchor="middle" fontFamily="Pacifico, cursive" fontSize="36" fill="#D9577A">xoxo</text>
+      </svg>
+    ),
+  },
+  {
+    id: 'hello', label: 'Hello', w: 140, h: 64,
+    render: () => (
+      <svg viewBox="0 0 140 64" width="100%" height="100%">
+        <path d="M10 50 C40 58 100 58 130 46" fill="none" stroke="#F2B84B" strokeWidth="6" strokeLinecap="round" opacity=".7" />
+        <text x="70" y="42" textAnchor="middle" fontFamily="Dancing Script, cursive" fontWeight="700" fontSize="38" fill={ink}>hello</text>
+      </svg>
+    ),
+  },
+  {
+    id: 'corner-hearts', label: 'Tiny hearts', w: 110, h: 70,
+    render: () => (
+      <svg viewBox="0 0 110 70" width="100%" height="100%" fill="#E86A86">
+        {[[18, 40, 1], [50, 22, 0.7], [76, 46, 1.2], [96, 16, 0.6]].map(([x, y, k], i) => (
+          <path key={i} transform={`translate(${x} ${y}) scale(${k})`} d="M0 10 C-10 2 -14 -4 -10 -9 C-7 -13 -2 -12 0 -7 C2 -12 7 -13 10 -9 C14 -4 10 2 0 10 Z" />
+        ))}
+      </svg>
+    ),
+  },
 ]
 
 const STICKER_BY_ID = Object.fromEntries(STICKER_DEFS.map(s => [s.id, s]))

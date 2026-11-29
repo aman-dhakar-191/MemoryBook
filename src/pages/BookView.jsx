@@ -8,6 +8,7 @@ import PageEditor from './PageEditor'
 import Icon from '../ui/Icon'
 import Dialog from '../ui/Dialog'
 import { paperCss } from '../lib/look'
+import AutoArrange from '../components/AutoArrange'
 
 // Page content is authored on a fixed 460×640 canvas (saved element coordinates
 // depend on it). The book itself is sized to the screen and the content is scaled.
@@ -46,6 +47,9 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
   const stageRef = useRef(null)
   const [stage, setStage] = useState({ w: 0, h: 0 })
   const [menuOpen, setMenuOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
+  const [arrangeOpen, setArrangeOpen] = useState(false)
+  const [notice, setNotice] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState(null)
@@ -270,10 +274,32 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
               {loading ? 'Loading…' : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}`}
             </p>
           </div>
-          <button type="button" onClick={handleAddPage} className="btn btn-sm btn-brass px-3.5" aria-label="Add a page">
-            <Icon name="plus" size={18} />
-            <span className="hidden min-[380px]:inline">Page</span>
-          </button>
+          <div className="relative">
+            <button type="button" onClick={() => setAddOpen(v => !v)} className="btn btn-sm btn-brass px-3.5" aria-label="Add pages" aria-haspopup="menu" aria-expanded={addOpen}>
+              <Icon name="plus" size={18} />
+              <span className="hidden min-[380px]:inline">Page</span>
+            </button>
+            {addOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setAddOpen(false)} />
+                <div role="menu" className="absolute right-0 top-12 z-20 w-64 overflow-hidden rounded-2xl border border-white/10 bg-night-700 py-1.5 shadow-float animate-pop-in motion-reduce:animate-none">
+                  <button role="menuitem" type="button" onClick={() => { setAddOpen(false); handleAddPage() }}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-paper-100 hover:bg-white/5">
+                    <Icon name="plus" size={18} className="text-brass-300" />
+                    Blank page
+                  </button>
+                  <button role="menuitem" type="button" onClick={() => { setAddOpen(false); setArrangeOpen(true) }}
+                    className="flex w-full items-start gap-3 px-4 py-3 text-left text-sm text-paper-100 hover:bg-white/5">
+                    <Icon name="wand" size={18} className="mt-0.5 text-brass-300" />
+                    <span>
+                      Auto-arrange photos
+                      <span className="block text-xs text-paper-300/60">Pick many, get pages laid out</span>
+                    </span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
           <div className="relative">
             <button
               type="button"
@@ -314,9 +340,9 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
             )}
           </div>
         </div>
-        {(deleteError || uploadingCover) && (
+        {(deleteError || uploadingCover || notice) && (
           <div role="status" className={`px-4 pb-2 text-xs ${deleteError ? 'text-danger-400' : 'text-brass-300/80'}`}>
-            {deleteError || 'Uploading cover photo…'}
+            {deleteError || (uploadingCover ? 'Uploading cover photo…' : notice)}
           </div>
         )}
       </header>
@@ -387,9 +413,13 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
                     </div>
                     <p className="font-display text-xl font-semibold text-ink-900">A blank book</p>
                     <p className="mt-1.5 text-sm text-ink-500">Add your first page to start filling it with photos.</p>
-                    <button type="button" onClick={handleAddPage} className="btn btn-md btn-primary mt-6">
-                      <Icon name="plus" size={18} />
-                      Add a page
+                    <button type="button" onClick={() => setArrangeOpen(true)} className="btn btn-md btn-primary mt-6">
+                      <Icon name="wand" size={18} />
+                      Auto-arrange photos
+                    </button>
+                    <button type="button" onClick={handleAddPage} className="btn btn-sm mt-2 text-ink-500 hover:text-ink-900">
+                      <Icon name="plus" size={16} />
+                      Blank page
                     </button>
                   </div>
                 </FlipPage>
@@ -496,6 +526,20 @@ export default function BookView({ album, onBack, onAlbumUpdate, initialEditPage
           </button>
         </div>
       </nav>
+
+      {arrangeOpen && (
+        <AutoArrange
+          album={album}
+          startOrder={pages.length}
+          onClose={() => setArrangeOpen(false)}
+          onDone={({ firstIndex, pages: made, failed }) => {
+            setArrangeOpen(false)
+            setNotice(`Added ${made} ${made === 1 ? 'page' : 'pages'}${failed ? `. ${failed} ${failed === 1 ? 'photo' : 'photos'} didn't upload` : ''}.`)
+            setTimeout(() => setNotice(null), 6000)
+            setTimeout(() => bookRef.current?.pageFlip().flip(firstIndex), 400)
+          }}
+        />
+      )}
 
       {confirmDelete && (
         <Dialog
