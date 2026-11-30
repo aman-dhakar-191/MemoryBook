@@ -5,13 +5,14 @@ import {
 } from 'firebase/auth'
 import { auth } from './config'
 
-const AuthContext = createContext({ user: null, ready: false })
+const AuthContext = createContext({ user: null, ready: false, redirectError: null })
 
 export function AuthProvider({ children }) {
-  const [state, setState] = useState({ user: auth.currentUser, ready: false })
+  const [state, setState] = useState({ user: auth.currentUser, ready: false, redirectError: null })
   useEffect(() => {
-    getRedirectResult(auth).catch(() => {})
-    return onAuthStateChanged(auth, user => setState({ user, ready: true }))
+    // After a full-page sign-in, a failure only shows up here, so keep it to show.
+    getRedirectResult(auth).catch(err => setState(s => ({ ...s, redirectError: err })))
+    return onAuthStateChanged(auth, user => setState(s => ({ ...s, user, ready: true })))
   }, [])
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>
 }
@@ -52,5 +53,8 @@ export function signInErrorText(err) {
   }
   if (code === 'auth/unauthorized-domain') return "Sign-in doesn't work on this web address yet."
   if (code === 'auth/network-request-failed') return 'No connection. Check your internet and try again.'
-  return "Couldn't sign in. Try again."
+  if (code === 'auth/web-storage-unsupported') {
+    return 'This browser is blocking sign-in. Allow cookies and site data for this site, then try again.'
+  }
+  return `Couldn't sign in. Try again.${code ? ` (${code.replace('auth/', '')})` : ''}`
 }
