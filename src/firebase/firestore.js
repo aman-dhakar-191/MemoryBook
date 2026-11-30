@@ -161,9 +161,9 @@ export async function getPages(albumId) {
 }
 
 // Real-time subscription — returns unsubscribe fn
-export function subscribePages(albumId, onUpdate) {
+export function subscribePages(albumId, onUpdate, onError) {
   const q = query(collection(db, 'albums', albumId, 'pages'), orderBy('order', 'asc'))
-  return onSnapshot(q, snap => onUpdate(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
+  return onSnapshot(q, snap => onUpdate(snap.docs.map(d => ({ id: d.id, ...d.data() }))), err => onError?.(err))
 }
 
 export async function addPage(albumId, order, background = '#fffdf8') {

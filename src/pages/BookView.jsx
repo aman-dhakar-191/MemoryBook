@@ -120,6 +120,10 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
           bookRef.current?.pageFlip().flip(target)
         }, 80)
       }
+    }, () => {
+      // Don't leave "Loading…" up forever if the pages can't be read.
+      setLoading(false)
+      setDeleteError("Couldn't load this album's pages. Check your connection, then reload.")
     })
     return unsub
   }, [album.id])
