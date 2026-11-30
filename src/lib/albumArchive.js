@@ -223,7 +223,7 @@ export function describeNotZip(bytes, name = '') {
   const size = bytes.length
   const sizeText = size >= 1e6 ? `${(size / 1e6).toFixed(1)} MB` : size >= 1e3 ? `${Math.round(size / 1e3)} KB` : `${size} bytes`
   const who = name ? `“${name}” (${sizeText})` : `The file (${sizeText})`
-  if (!size) return `${who} is empty. The download may not have finished; download it again.`
+  if (!size) return `${name ? `“${name}”` : 'This file'} is empty (0 bytes). Your phone may be showing an old copy: rename the file or download it again, then pick it.`
   const head = bytes.subarray(0, 512)
   const text = String.fromCharCode(...head.subarray(0, 64)).trimStart().toLowerCase()
   const starts = (...b) => b.every((x, i) => head[i] === x)
