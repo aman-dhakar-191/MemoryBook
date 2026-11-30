@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { Fragment, useState, useCallback, useRef, useEffect } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { v4 as uuid } from 'uuid'
 import { updatePage, listUploadedPhotos } from '../firebase/firestore'
@@ -1056,15 +1056,12 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
       )}
 
       {sheet === 'layouts' && (
-        <Sheet title="Layouts" subtitle="Your photos move into the new slots. Empty slots become tap-to-add placeholders." onClose={closeSheets}>
-          <div className="grid max-h-[55vh] grid-cols-4 gap-2 overflow-y-auto px-4 pb-2 sm:grid-cols-5">
-            {LAYOUTS.map(l => <LayoutButton key={l.id} layout={l} onPick={applyLayout} />)}
-            {repoLayouts.length > 0 && (
-              <h3 className="col-span-full mt-3 px-1 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/60">More layouts</h3>
-            )}
-            {repoLayouts.map(l => <LayoutButton key={l.id} layout={l} onPick={applyLayout} />)}
-          </div>
-        </Sheet>
+        <LayoutsSheet
+          layouts={[...LAYOUTS, ...repoLayouts]}
+          photoCount={elements.filter(e => e.type === 'photo' || e.type === 'placeholder').length}
+          onPick={applyLayout}
+          onClose={closeSheets}
+        />
       )}
 
       {sheet === 'bg' && (
@@ -1371,6 +1368,43 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 }
 
 const ELEMENT_NAMES = { photo: 'Photo', text: 'Text', sticker: 'Sticker', emoji: 'Emoji', placeholder: 'Empty photo spot' }
+
+const photoSlotCount = l => l.slots.filter(s => s.kind !== 'text').length
+
+// Layouts grouped by how many photos they hold. It opens on the count that
+// matches the photos already on the page, so the likely ones come first.
+function LayoutsSheet({ layouts, photoCount, onPick, onClose }) {
+  const groups = new Map()
+  for (const l of layouts) {
+    const n = photoSlotCount(l)
+    if (!groups.has(n)) groups.set(n, [])
+    groups.get(n).push(l)
+  }
+  const counts = [...groups.keys()].sort((a, b) => a - b)
+  const [count, setCount] = useState(() => (groups.has(photoCount) ? photoCount : 'all'))
+  const shown = count === 'all' ? counts : [count]
+  return (
+    <Sheet title="Layouts" subtitle="Your photos move into the new slots. Empty slots become tap-to-add placeholders." onClose={onClose}>
+      <div role="group" aria-label="Number of photos" className="hide-scrollbar flex gap-1.5 overflow-x-auto px-4 pb-3">
+        <button type="button" className="chip shrink-0" aria-pressed={count === 'all'} onClick={() => setCount('all')}>All</button>
+        {counts.map(n => (
+          <button key={n} type="button" className="chip shrink-0" aria-pressed={count === n} onClick={() => setCount(n)}
+            aria-label={`${n} photo${n === 1 ? '' : 's'}`}>{n}</button>
+        ))}
+      </div>
+      <div className="grid max-h-[50vh] grid-cols-4 gap-2 overflow-y-auto px-4 pb-2 sm:grid-cols-5">
+        {shown.map(n => (
+          <Fragment key={n}>
+            <h3 className="col-span-full mt-1 px-1 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/60">
+              {n} photo{n === 1 ? '' : 's'}
+            </h3>
+            {groups.get(n).map(l => <LayoutButton key={l.id} layout={l} onPick={onPick} />)}
+          </Fragment>
+        ))}
+      </div>
+    </Sheet>
+  )
+}
 
 function LayoutButton({ layout, onPick }) {
   return (
