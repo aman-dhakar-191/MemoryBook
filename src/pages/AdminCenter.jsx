@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../ui/Icon'
 import Dialog from '../ui/Dialog'
 import { exportAlbums, saveBlob, openExport, importAlbums } from '../lib/albumTransfer'
-import { getAlbum } from '../firebase/firestore'
+import { getAlbum, getPages, listUploadedPhotos, listLoosePhotos, getCleanup, savePickedForDeletion } from '../firebase/firestore'
+import { addRefs, newRefs, publicIdFromUrl } from '../../scripts/cleanup/photoRefs.js'
 
-// Only shown to accounts with an admins/{uid} document. The cleanup's list and
-// delete run in Cloud Functions, which check that again on the server.
+// Only shown to accounts with an admins/{uid} document; the database rules
+// check that again for everything admin-only.
 
 const mb = n => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -30,7 +31,7 @@ export default function AdminCenter({ uid, albums, onBack, onOpen, onImported })
       <main className="mx-auto max-w-3xl space-y-6 px-4 pb-16 pt-6 sm:px-8" style={{ paddingBottom: 'max(4rem, env(safe-area-inset-bottom))' }}>
         <ExportCard uid={uid} albums={albums} />
         <ImportCard onOpen={onOpen} onImported={onImported} />
-        <CleanupCard />
+        <CleanupCard uid={uid} albums={albums} />
       </main>
     </div>
   )
@@ -245,118 +246,149 @@ function ImportCard({ onOpen, onImported }) {
 }
 
 // ── Clean up ───────────────────────────────────────────────────────────────
-async function callable(name) {
-  const [{ getFunctions, httpsCallable }, { app }] = await Promise.all([import('firebase/functions'), import('../firebase/config')])
-  return httpsCallable(getFunctions(app, 'us-central1'), name, { timeout: 300_000 })
+// The photo list is the app's own: photos uploaded to an album and on no page,
+// plus `unusedPhotos` (deleted albums' photos, and older uploads found by the
+// GitHub Actions job). Deleting needs Cloudinary's secret, so it runs in that
+// job too: this page only saves which photos to delete.
+const CLEANUP_RUNS = 'https://github.com/aman-dhakar-191/MemoryBook/actions/workflows/cleanup-photos.yml'
+const thumb = url => url.replace('/upload/', '/upload/c_fill,w_240,h_240,q_auto,f_auto/')
+const when = ts => {
+  const d = ts?.toDate ? ts.toDate() : ts ? new Date(ts) : null
+  return d ? d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''
 }
 
-function setupNeeded(err) {
-  const code = err?.code || ''
-  return ['functions/not-found', 'functions/internal', 'functions/unavailable'].includes(code) && !/Cloudinary said/.test(err?.message || '')
+async function loadUnused(uid, albums) {
+  const refs = newRefs()
+  const perAlbum = []
+  const seen = new Set()
+  await Promise.all(albums.map(async a => {
+    if (seen.has(a.id)) return
+    seen.add(a.id)
+    const [album, pages] = await Promise.all([getAlbum(a.id).catch(() => null), getPages(a.id).catch(() => [])])
+    if (!album) return
+    const mine = newRefs()
+    addRefs(album, mine); addRefs(album, refs)
+    pages.forEach(p => { addRefs(p, mine); addRefs(p, refs) })
+    if (album.ownerId !== uid) return
+    const records = await listUploadedPhotos(a.id)
+    for (const r of records) {
+      const id = r.path || publicIdFromUrl(r.url || '')
+      if (!id || !r.url || mine.urls.has(r.url) || mine.ids.has(id)) continue
+      perAlbum.push({ id, url: r.url, note: album.title || 'Untitled album' })
+    }
+  }))
+  const live = new Map(albums.map(a => [a.id, a.title || 'Untitled album']))
+  const loose = (await listLoosePhotos())
+    .filter(p => p.path && p.url && !refs.urls.has(p.url) && !refs.ids.has(p.path))
+    .map(p => ({
+      id: p.path, url: p.url, bytes: p.bytes || 0, fromAlbum: p.fromAlbum,
+      gone: !!p.fromAlbum && !live.has(p.fromAlbum),
+      note: live.has(p.fromAlbum) ? live.get(p.fromAlbum) : p.albumTitle ? `From ${p.albumTitle}` : p.fromAlbum ? 'Deleted album' : 'Older upload',
+    }))
+  return {
+    perAlbum,
+    deleted: loose.filter(p => p.gone),
+    older: loose.filter(p => !p.gone),
+  }
 }
 
-function CleanupCard() {
-  const [scan, setScan] = useState(null)
+function CleanupCard({ uid, albums }) {
+  const [data, setData] = useState(null)
+  const [meta, setMeta] = useState({ state: null, request: null })
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState(null)
-  const [needsSetup, setNeedsSetup] = useState(false)
   const [picked, setPicked] = useState(new Set())
   const [confirm, setConfirm] = useState(false)
-  const [outcome, setOutcome] = useState(null)
+  const [saved, setSaved] = useState(false)
 
-  async function find() {
-    setError(null); setOutcome(null); setNeedsSetup(false)
-    setBusy('Looking through the cloud and every album…')
+  async function load() {
+    setError(null); setSaved(false)
+    setBusy('Checking every album…')
     try {
-      const fn = await callable('cleanupScan')
-      const { data } = await fn()
-      setScan(data)
-      setPicked(new Set(data.unused.filter(u => u.group === 'memorybook').map(u => u.id)))
+      const [d, m] = await Promise.all([loadUnused(uid, albums), getCleanup()])
+      setData(d); setMeta(m)
+      const waiting = new Set(m.request?.ids || [])
+      const all = [...d.perAlbum, ...d.deleted, ...d.older]
+      setPicked(waiting.size ? new Set(all.filter(p => waiting.has(p.id)).map(p => p.id)) : new Set(d.deleted.map(p => p.id)))
     } catch (err) {
-      if (setupNeeded(err)) setNeedsSetup(true)
-      else setError(err?.message || 'The search stopped.')
+      setError(err?.message || 'Loading stopped.')
     } finally {
       setBusy(null)
     }
   }
+  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function remove() {
+  async function save() {
     setConfirm(false); setError(null)
-    const ids = [...picked]
-    let deleted = 0, forgotten = 0
-    const skipped = []
+    setBusy('Saving…')
     try {
-      const fn = await callable('cleanupDelete')
-      for (let i = 0; i < ids.length; i += 500) {
-        setBusy(`Deleting… ${Math.min(i + 500, ids.length)} of ${ids.length}`)
-        const { data } = await fn({ ids: ids.slice(i, i + 500) })
-        deleted += data.deleted; forgotten += data.forgotten; skipped.push(...data.skipped)
-      }
+      const ids = [...picked]
+      if (ids.length > 2000) throw new Error('pick at most 2000 photos at a time')
+      await savePickedForDeletion(ids)
+      setMeta(m => ({ ...m, request: { ids } }))
+      setSaved(true)
     } catch (err) {
-      setError(`Deleting stopped: ${err?.message || 'unknown error'}`)
+      setError(`Saving stopped: ${err?.message || 'unknown error'}`)
     } finally {
       setBusy(null)
     }
-    const kept = new Set(skipped.map(s => s.id))
-    const gone = new Set(ids.filter(id => !kept.has(id)))
-    setScan(s => s && { ...s, unused: s.unused.filter(u => !gone.has(u.id)) })
-    setPicked(new Set())
-    setOutcome({ deleted, skipped })
   }
 
-  const groups = useMemo(() => {
-    const u = scan?.unused || []
-    return [
-      { id: 'memorybook', title: 'In the MemoryBook folder', note: 'Uploaded to an album but on no page and no cover, or left from a deleted album.', items: u.filter(x => x.group === 'memorybook') },
-      { id: 'root', title: 'Older uploads, outside any folder', note: "From before photos were kept in per-album folders. If this Cloudinary account holds anything that isn't MemoryBook's, check these before you pick them.", items: u.filter(x => x.group === 'root') },
-    ].filter(g => g.items.length)
-  }, [scan])
-  const pickedBytes = (scan?.unused || []).filter(u => picked.has(u.id)).reduce((n, u) => n + u.bytes, 0)
+  const groups = useMemo(() => !data ? [] : [
+    { id: 'deleted', title: 'From deleted albums', note: 'Their albums are gone, so nothing can show them.', items: data.deleted },
+    { id: 'album', title: 'Uploaded to an album, on no page', note: "You may still want these. The editor's Photos list offers them too.", items: data.perAlbum },
+    { id: 'older', title: 'Older uploads', note: "From before photos were kept per album. If this Cloudinary account holds anything that isn't MemoryBook's, check these first.", items: data.older },
+  ].filter(g => g.items.length), [data])
+  const total = groups.reduce((n, g) => n + g.items.length, 0)
+  const { state, request } = meta
+  const waiting = request?.ids?.length || 0
 
   return (
     <Card icon="trash" title="Clean up unused photos"
-      body="Finds photos in the cloud that no album uses, old uploads included, so you can delete them. Photos uploaded in the last day are left out, in case they're on a page that isn't saved yet.">
-      <button type="button" className="btn btn-md btn-quiet" disabled={!!busy} onClick={find}>
-        <Icon name="images" size={18} /> {scan ? 'Look again' : 'Find unused photos'}
-      </button>
+      body="Photos in the cloud that no page or cover uses. Pick the ones to delete here; the delete itself runs on GitHub, which holds Cloudinary's secret key.">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-md btn-quiet" disabled={!!busy} onClick={load}>
+          <Icon name="images" size={18} /> Look again
+        </button>
+        <a className="btn btn-md btn-quiet" href={CLEANUP_RUNS} target="_blank" rel="noreferrer">
+          <Icon name="upload" size={18} /> Open on GitHub
+        </a>
+      </div>
+      <p className="mt-3 text-xs text-ink-500">
+        {state?.scannedAt
+          ? `Older uploads last listed ${when(state.scannedAt)}. To list them again, run Clean up photos on GitHub with refresh-list.`
+          : 'Older uploads and photos from albums deleted before today aren\'t listed yet. Run Clean up photos on GitHub with refresh-list once.'}
+        {state?.lastDelete && ` Last delete ${when(state.lastDelete.at)}: ${plural(state.lastDelete.deleted, 'photo')} (${mb(state.lastDelete.freedBytes || 0)}).`}
+      </p>
       {busy && <Progress label={busy} done={0} total={0} />}
       {error && <Problems items={[error]} />}
-      {needsSetup && (
-        <div className="mt-4 rounded-xl border border-brass-400/40 bg-brass-300/15 p-4 text-sm text-ink-700">
-          <p className="font-semibold text-ink-900">This needs a one-time setup</p>
-          <p className="mt-1">Cloudinary only lists and deletes photos with its secret key, so this part runs on a small server function that isn't set up yet. The steps are in docs/admin-center.md in the MemoryBook repo.</p>
-        </div>
-      )}
-      {outcome && (
-        <p className="mt-3 text-sm text-ink-700" role="status">
-          Deleted {plural(outcome.deleted, 'photo')}.
-          {outcome.skipped.length > 0 && ` Kept ${outcome.skipped.length}: ${[...new Set(outcome.skipped.map(s => s.why))].join(', ')}.`}
-        </p>
-      )}
-      {scan && (
+      {data && (
         <div className="mt-4">
-          <p className="text-sm text-ink-700">
-            {plural(scan.total, 'photo')} in the cloud ({mb(scan.totalBytes)}). {scan.used} used by {plural(scan.albums, 'album')}, {scan.unused.length} unused
-            {scan.recent ? `, ${scan.recent} from the last day not shown` : ''}{scan.otherFolders ? `, ${scan.otherFolders} in other folders left alone` : ''}.
-          </p>
+          <p className="text-sm text-ink-700">{total ? `${plural(total, 'unused photo')}.` : 'No unused photos found.'}</p>
           {groups.map(g => <PhotoGroup key={g.id} group={g} picked={picked} setPicked={setPicked} disabled={!!busy} />)}
-          {scan.unused.length > 0 && (
+          {(saved || waiting > 0) && (
+            <div className="mt-4 rounded-xl border border-brass-400/40 bg-brass-300/15 p-4 text-sm text-ink-700" role="status">
+              <p className="font-semibold text-ink-900">{plural(waiting, 'photo')} saved for deletion</p>
+              <p className="mt-1">Nothing is deleted yet. On GitHub, run <b>Clean up photos</b> with <b>delete-picked</b> and type DELETE. Each photo is checked again first, and any that an album uses by then is kept.</p>
+            </div>
+          )}
+          {total > 0 && (
             <div className="sticky bottom-3 mt-4 flex items-center justify-between gap-3 rounded-2xl border border-paper-300 bg-paper-50/95 p-3 shadow-lift backdrop-blur">
-              <span className="text-sm text-ink-700">{plural(picked.size, 'photo')} picked ({mb(pickedBytes)})</span>
-              <button type="button" className="btn btn-md btn-danger" disabled={!picked.size || !!busy} onClick={() => setConfirm(true)}>
-                <Icon name="trash" size={18} /> Delete {picked.size || ''}
+              <span className="text-sm text-ink-700">{plural(picked.size, 'photo')} picked</span>
+              <button type="button" className="btn btn-md btn-danger" disabled={!!busy || (!picked.size && !waiting)} onClick={() => setConfirm(true)}>
+                <Icon name="trash" size={18} /> {picked.size ? `Save ${picked.size} for deletion` : 'Clear the list'}
               </button>
             </div>
           )}
         </div>
       )}
       {confirm && (
-        <Dialog tone="light" icon={<Icon name="trash" />} title={`Delete ${plural(picked.size, 'photo')}?`}
-          body={`They're deleted from Cloudinary for good (${mb(pickedBytes)}). Each one is checked again first, and any that an album uses by then is kept.`}
+        <Dialog tone="light" icon={<Icon name="trash" />} title={picked.size ? `Save ${plural(picked.size, 'photo')} for deletion?` : 'Clear the deletion list?'}
+          body={picked.size ? 'They are deleted for good when you next run Clean up photos on GitHub with delete-picked. This replaces any earlier list.' : 'Nothing will be deleted on the next run.'}
           onClose={() => setConfirm(false)}
           actions={<>
             <button type="button" className="btn btn-md btn-quiet flex-1" onClick={() => setConfirm(false)}>Cancel</button>
-            <button type="button" className="btn btn-md btn-danger flex-1" onClick={remove}>Delete</button>
+            <button type="button" className="btn btn-md btn-danger flex-1" onClick={save}>{picked.size ? 'Save' : 'Clear'}</button>
           </>} />
       )}
     </Card>
@@ -383,14 +415,14 @@ function PhotoGroup({ group, picked, setPicked, disabled }) {
         {group.items.slice(0, shown).map(p => (
           <li key={p.id}>
             <button type="button" disabled={disabled} onClick={() => toggle(p.id)} aria-pressed={picked.has(p.id)}
-              aria-label={`Photo from ${new Date(p.createdAt).toLocaleDateString()}, ${mb(p.bytes)}`}
+              aria-label={`${p.note}${p.bytes ? `, ${mb(p.bytes)}` : ''}`}
               className={`relative block aspect-square w-full overflow-hidden rounded-lg border-2 ${picked.has(p.id) ? 'border-danger-500' : 'border-transparent'}`}>
-              <img src={p.thumb} alt="" loading="lazy" decoding="async" className="h-full w-full bg-paper-200 object-cover" />
+              <img src={thumb(p.url)} alt="" loading="lazy" decoding="async" className="h-full w-full bg-paper-200 object-cover" />
               <span className={`absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full ${picked.has(p.id) ? 'bg-danger-500 text-white' : 'bg-white/80 text-transparent'}`}>
                 <Icon name="check" size={13} />
               </span>
               <span className="absolute inset-x-0 bottom-0 bg-black/45 px-1 py-0.5 text-[10px] text-white">
-                {new Date(p.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: '2-digit' })} · {mb(p.bytes)}{p.albumGone ? ' · album deleted' : ''}
+                {p.note}{p.bytes ? ` · ${mb(p.bytes)}` : ''}
               </span>
             </button>
           </li>

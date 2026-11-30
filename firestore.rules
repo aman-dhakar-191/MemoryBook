@@ -68,6 +68,40 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if signedIn() && uid == me();
     }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(me()));
+    }
+
+    // Uploaded photos that belong to no album any more: the photos of a deleted
+    // album (its owner adds them just before deleting it), and older uploads
+    // found by the "Clean up photos" GitHub Actions job. Only admins see them,
+    // in the Admin center and the editor's photo list.
+    match /unusedPhotos/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['url', 'path', 'fromAlbum', 'albumTitle', 'createdBy', 'createdAt'])
+        && request.resource.data.url is string
+        && request.resource.data.url.matches('^https://res[.]cloudinary[.]com/.*')
+        && request.resource.data.path is string
+        && id == request.resource.data.path.replace('/', '~')
+        && request.resource.data.albumTitle is string
+        && request.resource.data.createdBy == me()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.fromAlbum is string
+        && isOwner(request.resource.data.fromAlbum);
+    }
+
+    // The cleanup job's state (read only), and the photos an admin picked for
+    // it to delete. The job itself runs with the admin SDK.
+    match /cleanup/{doc} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && doc == 'request'
+        && request.resource.data.keys().hasOnly(['ids', 'at', 'by'])
+        && request.resource.data.ids is list
+        && request.resource.data.ids.size() <= 2000
+        && request.resource.data.at == request.time
+        && request.resource.data.by == me();
+    }
 
     match /albums/{albumId} {
       allow get: if canView(albumId);

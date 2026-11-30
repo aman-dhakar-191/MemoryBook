@@ -1,0 +1,13 @@
+{
+  "name": "memorybook-photo-cleanup",
+  "private": true,
+  "description": "Lists and deletes Cloudinary photos that no MemoryBook album uses. Run by the Clean up photos workflow.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
+  }
+}

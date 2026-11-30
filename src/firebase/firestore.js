@@ -5,6 +5,7 @@ import {
 } from 'firebase/firestore'
 import { db, auth } from './config'
 import { currentUid } from './auth'
+import { publicIdFromUrl } from '../../scripts/cleanup/photoRefs.js'
 
 function tsMillis(t) {
   return t?.toMillis ? t.toMillis() : t instanceof Date ? t.getTime() : 0
@@ -199,6 +200,8 @@ export async function updateAlbum(id, data) {
 }
 
 export async function deleteAlbumWithPages(albumId) {
+  // Its photos stay in the cloud, so put them on the Admin center's list first.
+  await rememberLoosePhotos(albumId).catch(() => {})
   const subs = ['pages', 'members', 'invites', 'photos']
   for (const sub of subs) {
     try {
@@ -308,4 +311,70 @@ export async function listUploadedPhotos(albumId) {
   } catch {
     return []
   }
+}
+
+// ── Photos that belong to no album (Admin center cleanup) ───────────────────
+// A Cloudinary public id can't be a document id as is, because of its "/".
+export const looseId = path => path.replace(/\//g, '~')
+
+// Before an album is deleted, its photos go on the `unusedPhotos` list, so the
+// Admin center can offer them without listing the whole cloud. Only the
+// owner can do this; anyone else's delete just skips it.
+async function rememberLoosePhotos(albumId) {
+  const albumSnap = await getDoc(doc(db, 'albums', albumId))
+  if (!albumSnap.exists() || albumSnap.data().ownerId !== currentUid()) return
+  const album = albumSnap.data()
+  const [pages, records] = await Promise.all([getPages(albumId), listUploadedPhotos(albumId)])
+  const found = new Map() // path -> url
+  for (const r of records) {
+    const path = r.path || publicIdFromUrl(r.url || '')
+    if (path && r.url) found.set(path, r.url)
+  }
+  const urls = new Set()
+  const collect = v => {
+    if (Array.isArray(v)) return v.forEach(collect)
+    if (!v || typeof v !== 'object') return
+    for (const [k, x] of Object.entries(v)) {
+      if (typeof x === 'string') {
+        if ((k === 'imageUrl' || k === 'coverUrl') && x) urls.add(x)
+        else if ((k === 'background' || k === 'paper') && x.startsWith('img:')) urls.add(x.slice(4))
+      } else collect(x)
+    }
+  }
+  collect(album)
+  pages.forEach(collect)
+  for (const url of urls) {
+    const path = publicIdFromUrl(url)
+    if (path && !found.has(path)) found.set(path, url)
+  }
+  const uid = currentUid()
+  await Promise.all([...found].map(([path, url]) => setDoc(doc(db, 'unusedPhotos', looseId(path)), {
+    url, path, fromAlbum: albumId, albumTitle: String(album.title || '').slice(0, 120),
+    createdBy: uid, createdAt: serverTimestamp(),
+  }).catch(() => {}))) // already on the list
+}
+
+export async function listLoosePhotos() {
+  try {
+    const snap = await getDocs(collection(db, 'unusedPhotos'))
+    return asList(snap)
+  } catch {
+    return []
+  }
+}
+
+export async function removeLoosePhoto(path) {
+  await deleteDoc(doc(db, 'unusedPhotos', looseId(path)))
+}
+
+export async function getCleanup() {
+  const [state, request] = await Promise.all([
+    getDoc(doc(db, 'cleanup', 'state')).then(s => (s.exists() ? s.data() : null)).catch(() => null),
+    getDoc(doc(db, 'cleanup', 'request')).then(s => (s.exists() ? s.data() : null)).catch(() => null),
+  ])
+  return { state, request }
+}
+
+export async function savePickedForDeletion(ids) {
+  await setDoc(doc(db, 'cleanup', 'request'), { ids, at: serverTimestamp(), by: currentUid() })
 }

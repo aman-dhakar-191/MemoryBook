@@ -4,7 +4,7 @@
 //     "node tests/firestore-rules.test.mjs firestore.rules"
 // (the emulator must listen on port 8085, see the "emulators" block in firebase.json)
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, collection, query, where, getDocs, arrayUnion, arrayRemove } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, collection, query, where, getDocs, arrayUnion, arrayRemove, serverTimestamp } from 'firebase/firestore'
 import { readFileSync } from 'fs'
 
 const env = await initializeTestEnvironment({
@@ -198,6 +198,27 @@ await t('signed-out cannot check', assertFails(getDoc(doc(anon, 'admins/owner'))
 await t('cannot list admins', assertFails(getDocs(collection(owner, 'admins'))))
 await t('cannot make yourself admin', assertFails(setDoc(doc(stranger, 'admins/stranger'), { note: 'me' })))
 await t('admin cannot change entry', assertFails(setDoc(doc(owner, 'admins/owner'), { note: 'x' })))
+
+// Photos in no album, and the cleanup request
+const loose = (uid, extra = {}) => ({ url: 'https://res.cloudinary.com/c/image/upload/v1/memorybook/A/p1.jpg', path: 'memorybook/A/p1', fromAlbum: 'A', albumTitle: 'Trip', createdBy: uid, createdAt: serverTimestamp(), ...extra })
+await t('owner adds a photo of an album they are deleting', assertSucceeds(setDoc(doc(owner, 'unusedPhotos/memorybook~A~p1'), loose('owner'))))
+await t('a non-owner cannot add photos of an album', assertFails(setDoc(doc(ed, 'unusedPhotos/memorybook~A~p2'), loose('ed', { path: 'memorybook/A/p2' }))))
+await t('the id must match the photo', assertFails(setDoc(doc(owner, 'unusedPhotos/other'), loose('owner', { path: 'memorybook/A/p3' }))))
+await t('only Cloudinary addresses', assertFails(setDoc(doc(owner, 'unusedPhotos/memorybook~A~p4'), loose('owner', { path: 'memorybook/A/p4', url: 'https://evil.example/a.jpg' }))))
+await t('no extra fields', assertFails(setDoc(doc(owner, 'unusedPhotos/memorybook~A~p5'), loose('owner', { path: 'memorybook/A/p5', bytes: 1 }))))
+await t('cannot overwrite an entry', assertFails(setDoc(doc(owner, 'unusedPhotos/memorybook~A~p1'), loose('owner'))))
+await t('admin lists photos in no album', assertSucceeds(getDocs(collection(owner, 'unusedPhotos'))))
+await t('others cannot list them', assertFails(getDocs(collection(ed, 'unusedPhotos'))))
+await t('others cannot remove one', assertFails(deleteDoc(doc(ed, 'unusedPhotos/memorybook~A~p1'))))
+await t('admin removes one', assertSucceeds(deleteDoc(doc(owner, 'unusedPhotos/memorybook~A~p1'))))
+const req = (uid, ids = ['memorybook/A/p1']) => ({ ids, at: serverTimestamp(), by: uid })
+await t('admin saves photos for deletion', assertSucceeds(setDoc(doc(owner, 'cleanup/request'), req('owner'))))
+await t('admin reads the cleanup state', assertSucceeds(getDoc(doc(owner, 'cleanup/request'))))
+await t('others cannot read it', assertFails(getDoc(doc(ed, 'cleanup/request'))))
+await t('others cannot save photos for deletion', assertFails(setDoc(doc(ed, 'cleanup/request'), req('ed'))))
+await t('admin cannot write the job state', assertFails(setDoc(doc(owner, 'cleanup/state'), { scannedAt: serverTimestamp() })))
+await t('at most 2000 photos at a time', assertFails(setDoc(doc(owner, 'cleanup/request'), req('owner', Array.from({ length: 2001 }, (_, i) => `x${i}`)))))
+await t('admin clears the list', assertSucceeds(setDoc(doc(owner, 'cleanup/request'), req('owner', []))))
 
 console.log(`\n${pass} passed, ${fail} failed`)
 await env.cleanup()

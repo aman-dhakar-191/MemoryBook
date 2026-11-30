@@ -1,7 +1,8 @@
 import { Fragment, useState, useCallback, useRef, useEffect } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { v4 as uuid } from 'uuid'
-import { updatePage, listUploadedPhotos } from '../firebase/firestore'
+import { updatePage, listUploadedPhotos, isAdmin, listLoosePhotos, removeLoosePhoto, rememberUploadedPhoto } from '../firebase/firestore'
+import { currentUid } from '../firebase/auth'
 import { uploadPhotoOnce } from '../firebase/storage'
 import Icon from '../ui/Icon'
 import Sheet from '../ui/Sheet'
@@ -351,6 +352,34 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
   otherPages.forEach(p => addUsed(p.elements, p.background))
   addUsed(elements, background)
   const unused = uploaded.filter(p => p.url && !usedUrls.has(p.url))
+
+  // Admins also see photos that belong to no album (older uploads, deleted
+  // albums), so they can use them again instead of deleting them.
+  const [loosePhotos, setLoosePhotos] = useState([])
+  useEffect(() => {
+    let live = true
+    isAdmin(currentUid()).then(ok => ok && listLoosePhotos()).then(list => live && list && setLoosePhotos(list.filter(p => p.url)))
+    return () => { live = false }
+  }, [])
+  const looseShown = loosePhotos.filter(p => !usedUrls.has(p.url))
+
+  async function addLoose(photo) {
+    const el = await photoElement(photo.url, photo.path)
+    setElements(prev => [...prev, el])
+    setSelectedId(el.id)
+    setLoosePhotos(prev => prev.filter(p => p.url !== photo.url))
+    if (unused.length + looseShown.length <= 1) setSheet(null)
+    // It now belongs to this album: record it like an upload, and take it off
+    // the no-album list. If that fails, it's still on the page.
+    try {
+      const blob = await (await fetch(photo.url, { mode: 'cors' })).blob()
+      const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+      const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
+      await rememberUploadedPhoto(album.id, hash, { url: photo.url, path: photo.path })
+      setUploaded(prev => [{ id: hash, url: photo.url, path: photo.path }, ...prev])
+      await removeLoosePhoto(photo.path)
+    } catch { /* stays on the list; nothing deletes a photo a page uses */ }
+  }
 
   async function addUnused(photo) {
     const el = await photoElement(photo.url, photo.path)
@@ -1025,7 +1054,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
         ) : (
           <div className="mx-auto flex max-w-2xl items-center justify-around gap-1 px-2 py-1.5">
             <DockButton icon="images" label="Photos" primary disabled={uploading}
-              active={sheet === 'photos'} onClick={() => (unused.length ? toggleSheet('photos') : open())} />
+              active={sheet === 'photos'} onClick={() => (unused.length || looseShown.length ? toggleSheet('photos') : open())} />
             <DockButton icon="type" label="Text" onClick={addText} />
             <DockButton icon="smile" label="Stickers" active={sheet === 'stickers'} onClick={() => toggleSheet('stickers')} />
             <DockButton icon="layout" label="Layout" active={sheet === 'layouts'} onClick={() => toggleSheet('layouts')} />
@@ -1036,7 +1065,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 
       {/* ── Sheets ── */}
       {sheet === 'photos' && (
-        <Sheet title="Photos" subtitle={`${unused.length} uploaded to this album and not on any page`} onClose={closeSheets}>
+        <Sheet title="Photos" subtitle={`${unused.length} uploaded to this album and not on any page${looseShown.length ? `, ${looseShown.length} in no album` : ''}`} onClose={closeSheets}>
           <div className="px-4 pb-2">
             <button type="button" onClick={() => { closeSheets(); open() }} className="btn btn-lg btn-brass w-full">
               <Icon name="plus" size={18} />
@@ -1051,6 +1080,17 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
                 </button>
               ))}
             </div>
+            {looseShown.length > 0 && <>
+              <p className="mb-2 mt-4 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/55">In no album · older uploads and deleted albums</p>
+              <div className="grid max-h-[30vh] grid-cols-4 gap-2 overflow-y-auto pb-1 sm:grid-cols-6">
+                {looseShown.map(p => (
+                  <button key={p.url} type="button" onClick={() => addLoose(p)} aria-label="Add this photo to the page"
+                    className="aspect-square overflow-hidden rounded-xl ring-1 ring-white/10 hover:ring-brass-300 focus-visible:ring-2 focus-visible:ring-brass-300">
+                    <img src={p.url.replace('/upload/', '/upload/c_fill,w_240,h_240,q_auto,f_auto/')} alt="" loading="lazy" className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            </>}
           </div>
         </Sheet>
       )}
