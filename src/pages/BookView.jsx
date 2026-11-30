@@ -117,7 +117,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
         const target = pendingPageIndexRef.current
         pendingPageIndexRef.current = 0
         setTimeout(() => {
-          bookRef.current?.pageFlip().flip(target)
+          bookRef.current?.pageFlip().turnToPage(target)
         }, 80)
       }
     }, () => {
@@ -157,7 +157,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
     setEditingPage(null)
     setTimeout(() => {
       if (bookRef.current && target > 0) {
-        bookRef.current.pageFlip().flip(target)
+        bookRef.current.pageFlip().turnToPage(target)
       }
     }, 80)
   }
@@ -177,7 +177,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
         const target = returnPageRef.current
         setTimeout(() => {
           if (bookRef.current && target > 0) {
-            bookRef.current.pageFlip().flip(target)
+            bookRef.current.pageFlip().turnToPage(target)
           }
         }, 80)
       }
@@ -201,7 +201,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
   useEffect(() => {
     if (!pendingFlip || pages.length < pendingFlip.needPages) return
     const t = setTimeout(() => {
-      bookRef.current?.pageFlip().flip(pendingFlip.index)
+      bookRef.current?.pageFlip().turnToPage(pendingFlip.index)
       setPendingFlip(null)
     }, 300)
     return () => clearTimeout(t)
@@ -229,10 +229,13 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
     setTimeout(() => jumpInputRef.current?.select(), 0)
   }
 
+  // Jumps go straight to the page. An animated flip is undone by the re-render
+  // that closing this box (or any other state change) causes mid-turn: the flip
+  // library then lands one page past where you started instead of on the page asked for.
   function commitJump() {
     const n = parseInt(jumpInput, 10)
     if (!isNaN(n) && n >= 1 && n <= pages.length) {
-      bookRef.current?.pageFlip().flip(n)
+      bookRef.current?.pageFlip().turnToPage(n)
     }
     setJumpMode(false)
   }
@@ -641,7 +644,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
           album={album}
           pages={pages}
           onClose={() => setPagesOpen(false)}
-          onOpenPage={i => { setPagesOpen(false); setTimeout(() => bookRef.current?.pageFlip().flip(i + 1), 120) }}
+          onOpenPage={i => { setPagesOpen(false); setTimeout(() => bookRef.current?.pageFlip().turnToPage(i + 1), 120) }}
         />
       )}
 
