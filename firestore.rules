@@ -62,6 +62,13 @@ service cloud.firestore {
     }
     function validRole(r) { return r in ['viewer', 'contributor', 'editor']; }
 
+    // Admin center access: a document named by the admin's uid, added by hand
+    // in the Firebase console. An account can only check whether it is one;
+    // nobody can add, change or list admins from the app.
+    match /admins/{uid} {
+      allow get: if signedIn() && uid == me();
+    }
+
     match /albums/{albumId} {
       allow get: if canView(albumId);
       // Home screen lists: albums I own, and albums shared with me.

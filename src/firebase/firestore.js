@@ -28,6 +28,13 @@ export async function getAlbum(albumId) {
 // Every album, with no filter. This only works while the database is open (before
 // the security rules are published); after that it's refused, and callers fall
 // back to the signed-in lists below.
+// Whether this account may open the Admin center: an admins/{uid} document
+// exists. Any error (signed out, rules not published yet) means no.
+export async function isAdmin(uid) {
+  if (!uid) return false
+  try { return (await getDoc(doc(db, 'admins', uid))).exists() } catch { return false }
+}
+
 export async function getAlbums() {
   const snap = await getDocs(query(collection(db, 'albums'), orderBy('createdAt', 'desc')))
   return asList(snap)
@@ -267,6 +274,17 @@ export async function addPageWithContent(albumId, order, { elements = [], backgr
 
 // Photos already uploaded to an album, keyed by a fingerprint of the file, so
 // picking the same photo again reuses the stored copy instead of uploading it twice.
+// A page restored from an export. Its saved fields are kept as they were;
+// who made it and when are set fresh, as for any new page.
+export async function addImportedPage(albumId, data) {
+  const { id, createdBy, createdAt, updatedAt, ...rest } = data || {}
+  const createdByMe = currentUid()
+  const ref = await addDoc(collection(db, 'albums', albumId, 'pages'), {
+    ...rest, createdBy: createdByMe, createdAt: serverTimestamp(),
+  })
+  return ref.id
+}
+
 export async function findUploadedPhoto(albumId, hash) {
   try {
     const snap = await getDoc(doc(db, 'albums', albumId, 'photos', hash))

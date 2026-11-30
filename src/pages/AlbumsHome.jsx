@@ -1,11 +1,13 @@
-import { useState, useEffect, useRef } from 'react'
-import { getAlbums, getMyAlbums, getUnclaimedAlbums, claimAlbums, createAlbum } from '../firebase/firestore'
+import { useState, useEffect, useRef, lazy, Suspense } from 'react'
+import { getAlbums, getMyAlbums, getUnclaimedAlbums, claimAlbums, createAlbum, isAdmin } from '../firebase/firestore'
 import { useAuth, signOut } from '../firebase/auth'
 import AlbumCard from '../components/AlbumCard'
 import OnThisDay from '../components/OnThisDay'
 import SignInButton from '../components/SignInButton'
 import SignInScreen from './SignInScreen'
 import Icon from '../ui/Icon'
+
+const AdminCenter = lazy(() => import('./AdminCenter'))
 
 export default function AlbumsHome({ onOpen }) {
   const { user } = useAuth()
@@ -19,6 +21,15 @@ export default function AlbumsHome({ onOpen }) {
   const [creating, setCreating] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const [claimError, setClaimError] = useState(null)
+  const [admin, setAdmin] = useState(false)
+  const [adminOpen, setAdminOpen] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    setAdmin(false)
+    isAdmin(uid).then(ok => { if (live) setAdmin(ok) })
+    return () => { live = false }
+  }, [uid])
 
   async function load() {
     setLoading(true)
@@ -61,6 +72,15 @@ export default function AlbumsHome({ onOpen }) {
     }
   }
 
+  if (adminOpen && admin) {
+    return (
+      <Suspense fallback={<div className="min-h-[100dvh] bg-paper-100" />}>
+        <AdminCenter uid={uid} albums={[...albums, ...unclaimed, ...shared]}
+          onBack={() => setAdminOpen(false)} onOpen={onOpen} onImported={load} />
+      </Suspense>
+    )
+  }
+
   if (needSignIn) {
     return <SignInScreen body="Sign in to see your albums and the ones shared with you." />
   }
@@ -82,7 +102,7 @@ export default function AlbumsHome({ onOpen }) {
               <Icon name="plus" size={18} />
               <span>New album</span>
             </button>
-            {user && <AccountButton user={user} />}
+            {user && <AccountButton user={user} onAdmin={admin ? () => setAdminOpen(true) : null} />}
           </div>
         </div>
       </header>
@@ -193,7 +213,7 @@ export default function AlbumsHome({ onOpen }) {
   )
 }
 
-function AccountButton({ user }) {
+function AccountButton({ user, onAdmin }) {
   const [open, setOpen] = useState(false)
   const initial = (user.displayName || user.email || '?').trim()[0]?.toUpperCase()
   return (
@@ -211,6 +231,13 @@ function AccountButton({ user }) {
               {user.email && <p className="truncate text-xs text-ink-500">{user.email}</p>}
             </div>
             <div className="mx-4 my-1 h-px bg-paper-300" />
+            {onAdmin && (
+              <button role="menuitem" type="button" onClick={() => { setOpen(false); onAdmin() }}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-ink-900 hover:bg-paper-200/60">
+                <Icon name="shield" size={18} />
+                Admin center
+              </button>
+            )}
             <button role="menuitem" type="button" onClick={() => { setOpen(false); signOut() }}
               className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-ink-900 hover:bg-paper-200/60">
               <Icon name="logout" size={18} />

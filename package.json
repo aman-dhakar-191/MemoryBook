@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "fflate": "^0.8.2",
     "firebase": "^10.7.0",
     "html-to-image": "^1.11.13",
     "jspdf": "^4.2.1",

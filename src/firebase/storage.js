@@ -106,6 +106,8 @@ export async function uploadPhotoOnce(file, albumId, { onProgress, prepare = shr
   }
   const toSend = prepare ? await prepare(file) : file
   const res = await uploadPhoto(toSend, onProgress, `memorybook/${albumId}`)
-  if (hash) rememberUploadedPhoto(albumId, hash, res).catch(() => {})
+  // Recorded before returning, so the "not used yet" list sees it at once
+  // (an import relies on that). A failed record doesn't fail the upload.
+  if (hash) await rememberUploadedPhoto(albumId, hash, res).catch(() => {})
   return res
 }
