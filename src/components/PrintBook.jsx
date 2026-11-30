@@ -5,8 +5,10 @@ import BookPage from './BookPage'
 import { PAGE_W, PAGE_H } from '../lib/layouts'
 import { coverStyle } from '../lib/look'
 
-// The whole album laid out one page per sheet, for the browser's print dialog,
-// where "Save as PDF" turns it into a file.
+// The whole album laid out one page per sheet. "Save PDF" draws each sheet to
+// an image and builds the PDF in the browser, with every PDF page exactly the
+// book's page size, so there's no paper size to pick and no white margin.
+// "Print" still opens the browser's print dialog as a fallback.
 // Pages print on A4, the paper size closest to the book's shape. Each page is
 // scaled up to the largest size that fits whatever page the browser actually
 // prints on (some phones use the paper picked in the print screen instead),
@@ -74,6 +76,39 @@ export default function PrintBook({ album, pages, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const [making, setMaking] = useState(null) // { done, total } while the PDF is being made
+  const [failed, setFailed] = useState(false)
+
+  async function savePdf() {
+    const nodes = Array.from(rootRef.current?.querySelectorAll('.print-sheet') || [])
+    if (!nodes.length) return
+    setFailed(false)
+    setMaking({ done: 0, total: nodes.length })
+    try {
+      const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')])
+      const fontEmbedCSS = await getFontEmbedCSS(rootRef.current).catch(() => undefined)
+      const ptW = PAGE_W * 0.75
+      const ptH = PAGE_H * 0.75
+      const pdf = new jsPDF({ unit: 'pt', format: [ptW, ptH], orientation: 'portrait', compress: true })
+      for (let i = 0; i < nodes.length; i++) {
+        const url = await toJpeg(nodes[i], {
+          width: PAGE_W, height: PAGE_H, pixelRatio: 2.5, quality: 0.9, cacheBust: false, fontEmbedCSS,
+          backgroundColor: '#ffffff', style: { transform: 'none', margin: '0' },
+        })
+        if (i > 0) pdf.addPage([ptW, ptH], 'portrait')
+        pdf.addImage(url, 'JPEG', 0, 0, ptW, ptH, undefined, 'FAST')
+        setMaking({ done: i + 1, total: nodes.length })
+      }
+      const name = (album.title || 'MemoryBook').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'MemoryBook'
+      pdf.save(`${name}.pdf`)
+    } catch (err) {
+      console.error('PDF export failed', err)
+      setFailed(true)
+    } finally {
+      setMaking(null)
+    }
+  }
+
   const sheets = [
     <div key="cover" className="leather relative" style={{ width: PAGE_W, height: PAGE_H, ...coverStyle(album) }}>
       {album.coverUrl ? (
@@ -105,16 +140,24 @@ export default function PrintBook({ album, pages, onClose }) {
           </button>
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-base font-semibold text-paper-50">Save as PDF</p>
-            <p className="truncate text-xs text-paper-300/60">{loaded ? `Cover and ${pages.length} ${pages.length === 1 ? 'page' : 'pages'}` : 'Loading photos…'}</p>
+            <p className="truncate text-xs text-paper-300/60" aria-live="polite">
+              {making ? `Making page ${Math.min(making.done + 1, making.total)} of ${making.total}…`
+                : loaded ? `Cover and ${pages.length} ${pages.length === 1 ? 'page' : 'pages'}` : 'Loading photos…'}
+            </p>
           </div>
-          <button type="button" onClick={() => window.print()} disabled={!loaded} className="btn btn-sm btn-brass">
+          <button type="button" onClick={() => window.print()} disabled={!loaded || !!making} className="btn btn-sm btn-ghost-dark">
+            Print
+          </button>
+          <button type="button" onClick={savePdf} disabled={!loaded || !!making} className="btn btn-sm btn-brass">
             <Icon name="download" size={17} />
-            Save PDF
+            {making ? 'Saving…' : 'Save PDF'}
           </button>
         </div>
       </header>
       <p className="print-chrome px-4 pt-3 text-center text-xs text-paper-300/60">
-        In the print screen, choose “Save as PDF” as the printer and A4 as the paper size.
+        {failed
+          ? 'The PDF couldn’t be made on this device. Use Print and choose “Save as PDF” instead.'
+          : 'Save PDF makes a file with one book page per PDF page.'}
       </p>
 
       <div ref={rootRef} className="print-list flex flex-col items-center gap-4 px-4 py-4">
