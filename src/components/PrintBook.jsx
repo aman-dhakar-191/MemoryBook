@@ -7,6 +7,42 @@ import { coverStyle } from '../lib/look'
 
 // The whole album laid out one page per sheet, for the browser's print dialog,
 // where "Save as PDF" turns it into a file.
+// Pages print on A4, the paper size closest to the book's shape. Each page is
+// scaled up to the largest size that fits whatever page the browser actually
+// prints on (some phones use the paper picked in the print screen instead),
+// so it fills the sheet rather than sitting small in the middle of it.
+function buildPrintCss() {
+  const fits = []
+  for (let i = 0; i <= 200; i++) {
+    const s = +(1 + i * 0.01).toFixed(2)
+    // A pixel spare, so rounding never spills a page onto a blank next one.
+    fits.push(`@media print and (min-width: ${Math.ceil(PAGE_W * s) + 1}px) and (min-height: ${Math.ceil(PAGE_H * s) + 1}px) { .print-root { --fit: ${s}; } }`)
+  }
+  return `
+    @page { size: A4 portrait; margin: 0; }
+    @media print {
+      html, body { margin: 0 !important; padding: 0 !important; background: none !important; height: auto !important; min-height: 0 !important; }
+      body.printing > *:not(.print-root) { display: none !important; }
+      .print-root { --fit: 1; position: static !important; overflow: visible !important; background: none !important; }
+      .print-chrome { display: none !important; }
+      .print-list { display: block !important; padding: 0 !important; gap: 0 !important; }
+      .print-sheet-wrap {
+        width: calc(${PAGE_W}px * var(--fit)) !important;
+        height: calc(${PAGE_H}px * var(--fit)) !important;
+        margin: 0 auto !important;
+        box-shadow: none !important;
+        break-inside: avoid; page-break-inside: avoid;
+        break-after: page; page-break-after: always;
+      }
+      .print-sheet-wrap:last-child { break-after: auto; page-break-after: auto; }
+      .print-sheet { transform: scale(var(--fit)) !important; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    }
+    ${fits.join('\n    ')}
+  `
+}
+const printCss = buildPrintCss()
+
 export default function PrintBook({ album, pages, onClose }) {
   const rootRef = useRef(null)
   const [loaded, setLoaded] = useState(false)
@@ -60,19 +96,7 @@ export default function PrintBook({ album, pages, onClose }) {
 
   return createPortal(
     <div className="print-root fixed inset-0 z-[500] overflow-y-auto bg-night-950 text-paper-100">
-      <style>{`
-        @page { size: ${PAGE_W}px ${PAGE_H}px; margin: 0; }
-        @media print {
-          body.printing > *:not(.print-root) { display: none !important; }
-          .print-root { position: static !important; overflow: visible !important; background: none !important; }
-          .print-chrome { display: none !important; }
-          .print-sheet-wrap { width: auto !important; height: auto !important; margin: 0 !important; box-shadow: none !important; }
-          .print-sheet { transform: none !important; }
-          .print-sheet-wrap { break-after: page; page-break-after: always; }
-          .print-sheet-wrap:last-child { break-after: auto; page-break-after: auto; }
-          * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-        }
-      `}</style>
+      <style>{printCss}</style>
 
       <header className="print-chrome sticky top-0 z-10 flex items-center gap-2 border-b border-white/[.06] bg-night-900/95 px-2 pt-safe backdrop-blur-md">
         <div className="flex h-14 w-full items-center gap-2">
@@ -90,10 +114,10 @@ export default function PrintBook({ album, pages, onClose }) {
         </div>
       </header>
       <p className="print-chrome px-4 pt-3 text-center text-xs text-paper-300/60">
-        In the print screen, choose “Save as PDF” as the printer.
+        In the print screen, choose “Save as PDF” as the printer and A4 as the paper size.
       </p>
 
-      <div ref={rootRef} className="flex flex-col items-center gap-4 px-4 py-4">
+      <div ref={rootRef} className="print-list flex flex-col items-center gap-4 px-4 py-4">
         {sheets.map((sheet, i) => (
           <div key={i} className="print-sheet-wrap overflow-hidden shadow-float" style={{ width: PAGE_W * preview, height: PAGE_H * preview }}>
             <div className="print-sheet" style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${preview})`, transformOrigin: 'top left' }}>
