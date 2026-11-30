@@ -372,6 +372,232 @@ export const STICKER_DEFS = [
       </svg>
     ),
   },
+  // ── Even more ──
+  { id: 'tape-sky', label: 'Sky tape', w: 170, h: 40, render: () => <Tape id="sky" base="#A8D4F0" pattern="grid" /> },
+  { id: 'tape-gold', label: 'Gold tape', w: 170, h: 40, render: () => <Tape id="gold" base="#E8C66A" pattern="stripes" /> },
+  { id: 'tape-sage', label: 'Sage tape', w: 170, h: 40, render: () => <Tape id="sage" base="#B9CDA4" pattern="dots" /> },
+  { id: 'label-us', label: 'Just us', w: 180, h: 62, render: () => <Label text="just us" bg="#B07AA1" color="#fff" font="Dancing Script" size={38} /> },
+  { id: 'label-story', label: 'Our story', w: 200, h: 66, render: () => <Label text="Our story" bg="#3E5C76" color="#FFF4E0" font="Playfair Display" size={30} /> },
+  { id: 'label-adventure', label: 'Adventure', w: 210, h: 68, render: () => <Label text="ADVENTURE" bg="#C8553D" color="#FFF4E0" font="Amatic SC" size={40} /> },
+  { id: 'label-weekend', label: 'Weekend', w: 180, h: 62, render: () => <Label text="weekend" bg="#6F8FAF" color="#fff" size={42} /> },
+  { id: 'label-thanks', label: 'Thank you', w: 200, h: 66, render: () => <Label text="thank you" bg="#7FAF8A" color="#fff" font="Pacifico" size={28} /> },
+  { id: 'label-forever', label: 'Forever', w: 190, h: 64, render: () => <Label text="forever" bg="#E9C98B" color={ink} font="Dancing Script" size={38} /> },
+  {
+    id: 'photo-corner', label: 'Photo corner', w: 60, h: 60,
+    render: () => (
+      <svg viewBox="0 0 60 60" width="100%" height="100%">
+        <path d="M2 2 H58 L2 58 Z" fill="#3B2F2A" opacity=".9" />
+        <path d="M8 8 H44 L8 44 Z" fill="none" stroke="rgba(255,255,255,.25)" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'envelope', label: 'Envelope', w: 120, h: 84,
+    render: () => (
+      <svg viewBox="0 0 120 84" width="100%" height="100%" strokeLinejoin="round">
+        <rect x="6" y="8" width="108" height="70" rx="4" fill="#F3EDE3" stroke={ink} strokeWidth="3" />
+        <path d="M6 12 L60 50 L114 12" fill="none" stroke={ink} strokeWidth="3" />
+        <path d="M6 76 L46 40 M114 76 L74 40" fill="none" stroke={ink} strokeWidth="2" opacity=".5" />
+        <path d="M60 58 C54 52 50 48 53 44 C55 41 59 42 60 45 C61 42 65 41 67 44 C70 48 66 52 60 58 Z" fill="#D9577A" />
+      </svg>
+    ),
+  },
+  {
+    id: 'cat', label: 'Cat', w: 100, h: 92,
+    render: () => (
+      <svg viewBox="0 0 100 92" width="100%" height="100%" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M14 40 L16 6 L38 24 C46 21 54 21 62 24 L84 6 L86 40 C90 66 72 86 50 86 C28 86 10 66 14 40 Z" fill="#F2C48D" stroke={ink} strokeWidth="3" />
+        <path d="M22 16 L24 30 L32 24 Z M78 16 L76 30 L68 24 Z" fill="#F4A6C0" />
+        <circle cx="36" cy="50" r="5" fill={ink} /><circle cx="64" cy="50" r="5" fill={ink} />
+        <circle cx="38" cy="48" r="1.6" fill="#fff" /><circle cx="66" cy="48" r="1.6" fill="#fff" />
+        <path d="M46 60 L54 60 L50 65 Z" fill="#D9577A" />
+        <path d="M50 65 C48 70 42 71 40 68 M50 65 C52 70 58 71 60 68" fill="none" stroke={ink} strokeWidth="2" />
+        <path d="M8 56 L28 60 M8 66 L28 64 M92 56 L72 60 M92 66 L72 64" stroke={ink} strokeWidth="1.6" opacity=".7" />
+        <circle cx="26" cy="64" r="5" fill="#F4A6C0" opacity=".6" /><circle cx="74" cy="64" r="5" fill="#F4A6C0" opacity=".6" />
+      </svg>
+    ),
+  },
+  {
+    id: 'paws', label: 'Paw prints', w: 110, h: 80,
+    render: () => (
+      <svg viewBox="0 0 110 80" width="100%" height="100%" fill="#8B6B52">
+        {[[28, 58, -20, 1], [76, 26, 15, 0.85]].map(([x, y, r, k], i) => (
+          <g key={i} transform={`translate(${x} ${y}) rotate(${r}) scale(${k})`}>
+            <ellipse cx="0" cy="6" rx="12" ry="10" />
+            <ellipse cx="-13" cy="-8" rx="5" ry="6.5" /><ellipse cx="-4" cy="-15" rx="5" ry="6.5" />
+            <ellipse cx="6" cy="-15" rx="5" ry="6.5" /><ellipse cx="14" cy="-7" rx="5" ry="6.5" />
+          </g>
+        ))}
+      </svg>
+    ),
+  },
+  {
+    id: 'bow', label: 'Bow', w: 110, h: 76,
+    render: () => (
+      <svg viewBox="0 0 110 76" width="100%" height="100%" strokeLinejoin="round">
+        <path d="M50 30 C34 10 8 6 8 22 C8 38 32 42 50 38 Z" fill="#F28BA8" stroke={ink} strokeWidth="2.5" />
+        <path d="M60 30 C76 10 102 6 102 22 C102 38 78 42 60 38 Z" fill="#F28BA8" stroke={ink} strokeWidth="2.5" />
+        <path d="M50 38 L36 70 L46 66 L50 74 L55 40 Z M60 38 L74 70 L64 66 L60 74 L55 40 Z" fill="#E86A86" stroke={ink} strokeWidth="2.5" />
+        <rect x="47" y="26" width="16" height="16" rx="5" fill="#E86A86" stroke={ink} strokeWidth="2.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'ice-cream', label: 'Ice cream', w: 76, h: 110,
+    render: () => (
+      <svg viewBox="0 0 76 110" width="100%" height="100%" strokeLinejoin="round">
+        <path d="M14 46 L38 104 L62 46 Z" fill="#E3B576" stroke={ink} strokeWidth="3" />
+        <path d="M22 54 L50 88 M34 50 L56 70 M54 54 L26 88 M42 50 L20 70" stroke="#B8854A" strokeWidth="2" />
+        <path d="M10 46 C4 30 18 20 26 24 C26 10 50 8 52 24 C62 20 72 32 66 46 Z" fill="#F7C4D4" stroke={ink} strokeWidth="3" />
+        <circle cx="38" cy="12" r="7" fill="#E4574A" stroke={ink} strokeWidth="2.5" />
+        <path d="M24 34 L27 32 M40 30 L43 33 M52 36 L50 39 M32 40 L35 41" stroke="#8AB4F8" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'cherries', label: 'Cherries', w: 84, h: 90,
+    render: () => (
+      <svg viewBox="0 0 84 90" width="100%" height="100%" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M26 62 C30 36 40 18 56 8 M58 58 C56 36 56 20 56 8" fill="none" stroke="#5E8C5A" strokeWidth="3" />
+        <path d="M56 8 C64 4 76 8 78 16 C68 20 60 16 56 8 Z" fill="#7DB36E" stroke="#4E7A4A" strokeWidth="2" />
+        <circle cx="24" cy="70" r="15" fill="#D2333F" stroke="#8E1E28" strokeWidth="2.5" />
+        <circle cx="60" cy="66" r="15" fill="#D2333F" stroke="#8E1E28" strokeWidth="2.5" />
+        <path d="M17 64 C19 61 22 60 24 60 M53 60 C55 57 58 56 60 56" fill="none" stroke="#fff" strokeWidth="3" opacity=".7" />
+      </svg>
+    ),
+  },
+  {
+    id: 'mountains', label: 'Mountains', w: 140, h: 80,
+    render: () => (
+      <svg viewBox="0 0 140 80" width="100%" height="100%" strokeLinejoin="round">
+        <circle cx="108" cy="20" r="10" fill="#F7C548" />
+        <path d="M4 76 L46 18 L88 76 Z" fill="#7A9CB8" stroke={ink} strokeWidth="3" />
+        <path d="M52 76 L90 30 L136 76 Z" fill="#5E7F99" stroke={ink} strokeWidth="3" />
+        <path d="M36 32 L46 18 L56 32 L50 28 L46 34 L42 28 Z" fill="#fff" />
+        <path d="M82 40 L90 30 L98 40 L94 37 L90 42 L86 37 Z" fill="#fff" />
+      </svg>
+    ),
+  },
+  {
+    id: 'house', label: 'Home', w: 96, h: 92,
+    render: () => (
+      <svg viewBox="0 0 96 92" width="100%" height="100%" strokeLinejoin="round">
+        <rect x="64" y="14" width="10" height="20" fill="#B8854A" stroke={ink} strokeWidth="2.5" />
+        <path d="M6 44 L48 8 L90 44" fill="#C8553D" stroke={ink} strokeWidth="3" />
+        <rect x="16" y="42" width="64" height="44" fill="#F3EDE3" stroke={ink} strokeWidth="3" />
+        <rect x="40" y="58" width="16" height="28" fill="#8FC9A8" stroke={ink} strokeWidth="2.5" />
+        <rect x="22" y="52" width="12" height="12" fill="#FDD663" stroke={ink} strokeWidth="2" />
+        <rect x="62" y="52" width="12" height="12" fill="#FDD663" stroke={ink} strokeWidth="2" />
+        <path d="M44 36 C40 32 38 29 40 27 C42 25 44 26 44 28 C44 26 46 25 48 27 C50 29 48 32 44 36 Z" fill="#D9577A" />
+      </svg>
+    ),
+  },
+  {
+    id: 'palm', label: 'Palm tree', w: 100, h: 110,
+    render: () => (
+      <svg viewBox="0 0 100 110" width="100%" height="100%" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M6 104 C30 96 70 96 94 104" fill="none" stroke="#E3B576" strokeWidth="6" />
+        <path d="M50 100 C52 76 50 54 46 34" fill="none" stroke="#8B6B52" strokeWidth="7" />
+        <path d="M46 34 C30 20 12 22 6 34 C20 30 32 32 46 34 Z" fill="#7DB36E" stroke="#4E7A4A" strokeWidth="2" />
+        <path d="M46 34 C60 18 82 18 92 30 C76 28 62 30 46 34 Z" fill="#9CCB8E" stroke="#4E7A4A" strokeWidth="2" />
+        <path d="M46 34 C40 16 46 4 56 2 C52 14 50 24 46 34 Z" fill="#7DB36E" stroke="#4E7A4A" strokeWidth="2" />
+        <path d="M46 34 C30 36 20 50 22 60 C30 48 38 40 46 34 Z" fill="#9CCB8E" stroke="#4E7A4A" strokeWidth="2" />
+        <path d="M46 34 C62 38 72 50 70 60 C62 48 54 40 46 34 Z" fill="#7DB36E" stroke="#4E7A4A" strokeWidth="2" />
+      </svg>
+    ),
+  },
+  {
+    id: 'film', label: 'Film strip', w: 160, h: 60,
+    render: () => (
+      <svg viewBox="0 0 160 60" width="100%" height="100%" preserveAspectRatio="none">
+        <rect x="0" y="0" width="160" height="60" fill="#2B2522" />
+        {Array.from({ length: 10 }, (_, i) => (
+          <g key={i} fill="#F3EDE3">
+            <rect x={6 + i * 16} y="4" width="8" height="6" rx="1" />
+            <rect x={6 + i * 16} y="50" width="8" height="6" rx="1" />
+          </g>
+        ))}
+        {[6, 58, 110].map(x => <rect key={x} x={x} y="15" width="44" height="30" fill="#6F8FAF" opacity=".75" />)}
+      </svg>
+    ),
+  },
+  {
+    id: 'cheers', label: 'Cheers', w: 100, h: 100,
+    render: () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%" strokeLinejoin="round" strokeLinecap="round">
+        <g transform="rotate(-14 34 56)">
+          <path d="M20 20 H48 L44 48 C42 56 26 56 24 48 Z" fill="#F7E3A1" stroke={ink} strokeWidth="3" />
+          <path d="M34 54 V86 M24 88 H44" stroke={ink} strokeWidth="3" />
+        </g>
+        <g transform="rotate(14 66 56)">
+          <path d="M52 20 H80 L76 48 C74 56 58 56 56 48 Z" fill="#F7E3A1" stroke={ink} strokeWidth="3" />
+          <path d="M66 54 V86 M56 88 H76" stroke={ink} strokeWidth="3" />
+        </g>
+        <path d="M50 4 V12 M40 8 L44 14 M60 8 L56 14" stroke="#D9B26A" strokeWidth="3" />
+      </svg>
+    ),
+  },
+  {
+    id: 'rings', label: 'Rings', w: 110, h: 84,
+    render: () => (
+      <svg viewBox="0 0 110 84" width="100%" height="100%" fill="none">
+        <circle cx="40" cy="50" r="26" stroke="#D9B26A" strokeWidth="7" />
+        <circle cx="70" cy="50" r="26" stroke="#C99A2E" strokeWidth="7" />
+        <path d="M40 18 L34 10 L40 4 L46 10 Z" fill="#DCE6F2" stroke="#8FB3D6" strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'bunting', label: 'Bunting', w: 200, h: 70,
+    render: () => (
+      <svg viewBox="0 0 200 70" width="100%" height="100%" strokeLinejoin="round">
+        <path d="M4 10 C60 30 140 30 196 10" fill="none" stroke={ink} strokeWidth="2.5" />
+        {[['#F28B82', 22, 15], ['#FDD663', 58, 22], ['#81C995', 100, 24], ['#8AB4F8', 142, 22], ['#F4A6C0', 178, 15]].map(([c, x, y]) => (
+          <path key={x} d={`M${x - 14} ${y} L${x + 14} ${y} L${x} ${y + 36} Z`} fill={c} stroke={ink} strokeWidth="2" />
+        ))}
+      </svg>
+    ),
+  },
+  {
+    id: 'sunflower', label: 'Sunflower', w: 96, h: 96,
+    render: () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        {Array.from({ length: 12 }, (_, i) => (
+          <ellipse key={i} cx="50" cy="22" rx="9" ry="18" fill="#F7C548" stroke="#C99A2E" strokeWidth="2" transform={`rotate(${i * 30} 50 50)`} />
+        ))}
+        <circle cx="50" cy="50" r="17" fill="#7A4E2D" stroke="#4A2F1A" strokeWidth="2.5" />
+        <circle cx="44" cy="46" r="2" fill="#4A2F1A" /><circle cx="54" cy="44" r="2" fill="#4A2F1A" />
+        <circle cx="50" cy="54" r="2" fill="#4A2F1A" /><circle cx="58" cy="54" r="2" fill="#4A2F1A" /><circle cx="42" cy="55" r="2" fill="#4A2F1A" />
+      </svg>
+    ),
+  },
+  {
+    id: 'snowflake', label: 'Snowflake', w: 84, h: 84,
+    render: () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%" fill="none" stroke="#8FB3D6" strokeWidth="4" strokeLinecap="round">
+        {[0, 60, 120].map(a => (
+          <g key={a} transform={`rotate(${a} 50 50)`}>
+            <path d="M50 8 V92" />
+            <path d="M40 16 L50 26 L60 16 M40 84 L50 74 L60 84" />
+          </g>
+        ))}
+      </svg>
+    ),
+  },
+  {
+    id: 'firework', label: 'Firework', w: 96, h: 96,
+    render: () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%" strokeLinecap="round" strokeWidth="4" fill="none">
+        {Array.from({ length: 12 }, (_, i) => (
+          <path key={i} d="M50 30 V12" stroke={['#F28B82', '#FDD663', '#8AB4F8', '#F4A6C0'][i % 4]} transform={`rotate(${i * 30} 50 50)`} />
+        ))}
+        {Array.from({ length: 12 }, (_, i) => (
+          <circle key={i} cx="50" cy="6" r="2.5" fill="#D9B26A" stroke="none" transform={`rotate(${i * 30 + 15} 50 50)`} />
+        ))}
+        <circle cx="50" cy="50" r="4" fill="#D9B26A" stroke="none" />
+      </svg>
+    ),
+  },
 ]
 
 const STICKER_BY_ID = Object.fromEntries(STICKER_DEFS.map(s => [s.id, s]))
