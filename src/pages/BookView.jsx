@@ -76,6 +76,13 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
   const [jumpInput, setJumpInput] = useState('')
   const jumpInputRef = useRef(null)
 
+  // Name the browser tab after the open album.
+  useEffect(() => {
+    const before = document.title
+    document.title = album.title ? `${album.title} · MemoryBook` : 'MemoryBook'
+    return () => { document.title = before }
+  }, [album.title])
+
   // Measure the stage so the book always fits the screen (phones included).
   useEffect(() => {
     const el = stageRef.current
@@ -290,12 +297,12 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
 
       {/* Top bar */}
       <header className="relative z-30 shrink-0 border-b border-white/[.06] bg-night-900/70 pt-safe backdrop-blur-md">
-        <div className="flex h-14 items-center gap-1 px-1.5 sm:h-16 sm:px-4">
+        <div className="flex min-h-14 items-center gap-1 px-1.5 py-1 sm:min-h-16 sm:px-4">
           <button type="button" onClick={onBack} className="icon-btn btn-ghost-dark" aria-label="Back to albums">
             <Icon name="back" size={22} />
           </button>
           <div className="min-w-0 flex-1 px-1">
-            <h1 className="truncate font-display text-lg font-semibold leading-tight text-paper-50 sm:text-xl" title={album.title}>
+            <h1 className="line-clamp-2 break-words font-display text-base font-semibold leading-tight text-paper-50 sm:text-xl" title={album.title}>
               {album.title}
             </h1>
             <p className="text-2xs uppercase tracking-[.14em] text-paper-300/55">
