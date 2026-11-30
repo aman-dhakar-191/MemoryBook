@@ -1,4 +1,4 @@
-const CACHE = 'memorybook-v2'
+const CACHE = 'memorybook-v3'
 
 self.addEventListener('install', e => {
   self.skipWaiting()
@@ -23,7 +23,9 @@ self.addEventListener('fetch', e => {
   // Pages: network first so a new release shows up right away; cache is the offline fallback.
   if (e.request.mode === 'navigate') {
     e.respondWith(
-      fetch(e.request)
+      // Skip the browser's HTTP cache too, or a page cached earlier keeps
+      // loading the old app after a release.
+      fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
         .then(res => {
           if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put('/index.html', copy)) }
           return res
