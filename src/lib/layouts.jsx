@@ -1,6 +1,8 @@
 // Page layouts, shared by the editor and auto-arrange.
 // Slots are on the 460×640 page canvas; CH leaves room for the page number.
 
+import { isRepoFrame, getRepoFrame } from './repoLooks'
+
 export const PAGE_W = 460
 export const PAGE_H = 640
 const G = 10
@@ -254,6 +256,18 @@ export function LayoutPreview({ slots }) {
         }
         if (s.frame === 'arch') {
           return <path key={i} d={`M${x} ${y + h} V${y + w / 2} A${w / 2} ${w / 2} 0 0 1 ${x + w} ${y + w / 2} V${y + h} Z`} fill="#CDB38A" />
+        }
+        if (isRepoFrame(s.frame)) {
+          const win = getRepoFrame(s.frame)?.window || { x: 8, y: 8, w: 84, h: 84 }
+          const ix = x + w * win.x / 100, iy = y + h * win.y / 100, iw = w * win.w / 100, ih = h * win.h / 100
+          return (
+            <g key={i} transform={t}>
+              <rect x={x} y={y} width={w} height={h} fill="#F3EBDD" stroke="#D8C8AA" strokeWidth={0.5} rx={1} />
+              {getRepoFrame(s.frame)?.shape === 'ellipse'
+                ? <ellipse cx={ix + iw / 2} cy={iy + ih / 2} rx={iw / 2} ry={ih / 2} fill="#CDB38A" />
+                : <rect x={ix} y={iy} width={iw} height={ih} fill="#CDB38A" />}
+            </g>
+          )
         }
         if (s.frame === 'film') {
           return (

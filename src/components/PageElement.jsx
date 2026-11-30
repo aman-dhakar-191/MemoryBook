@@ -1,5 +1,6 @@
 import { photoFilter } from '../lib/look'
 import { Sticker } from '../lib/stickers'
+import { isRepoFrame, getRepoFrame, useRepoFrames, useFrameSvg } from '../lib/repoLooks'
 
 // Renders the content of one page element (photo, text, emoji, sticker) at its
 // own size. Shared by the book view and the editor so both look identical.
@@ -61,6 +62,7 @@ export function cropStyle(el) {
 }
 
 function Photo({ el }) {
+  if (isRepoFrame(el.frame)) return <RepoFramedPhoto el={el} />
   const frame = el.frame || 'none'
   const zoomed = el.fit === 'cover' && (el.cropZoom || 1) > 1
   // A zoomed photo is drawn inside the frame, so the frame's border stays put
@@ -81,6 +83,39 @@ function Photo({ el }) {
       )}
       <FrameDecor frame={frame} w={el.width} h={el.height} />
     </>
+  )
+}
+
+// A frame drawn from the repo: the photo shows through the frame's window and
+// the frame's SVG is drawn over the whole box. Until the frame is known (first
+// visit offline), the photo fills the box.
+function RepoFramedPhoto({ el }) {
+  return (
+    <RepoFrame frame={el.frame}>
+      <img src={el.imageUrl} alt="" draggable={false}
+        className={`filter-${el.filter || 'none'}`}
+        style={{ width: '100%', height: '100%', display: 'block', pointerEvents: 'none', filter: photoFilter(el), ...cropStyle({ ...el, fit: el.fit || 'cover' }) }} />
+    </RepoFrame>
+  )
+}
+
+// Puts `children` (a photo, or a placeholder) in a repo frame's window, with
+// the frame drawn on top. Also used by the frame picker and placeholders.
+export function RepoFrame({ frame, children }) {
+  useRepoFrames()
+  const def = getRepoFrame(frame)
+  const svg = useFrameSvg(def ? frame : null)
+  const win = def?.window || { x: 0, y: 0, w: 100, h: 100 }
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%', pointerEvents: 'none' }}>
+      <div style={{
+        position: 'absolute', left: `${win.x}%`, top: `${win.y}%`, width: `${win.w}%`, height: `${win.h}%`,
+        overflow: 'hidden', borderRadius: def?.shape === 'ellipse' ? '50%' : 0,
+      }}>
+        {children}
+      </div>
+      {svg && <span aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'block' }} dangerouslySetInnerHTML={{ __html: svg }} />}
+    </div>
   )
 }
 

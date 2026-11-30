@@ -6,7 +6,8 @@ import { uploadPhotoOnce } from '../firebase/storage'
 import Icon from '../ui/Icon'
 import Sheet from '../ui/Sheet'
 import Dialog from '../ui/Dialog'
-import PageElement, { FrameDecor, fontCss } from '../components/PageElement'
+import PageElement, { FrameDecor, RepoFrame, fontCss } from '../components/PageElement'
+import { isRepoFrame, useRepoFrames, useRepoLayouts } from '../lib/repoLooks'
 import { FILTERS, ADJUSTMENTS, FRAMES, FONTS, HIGHLIGHTS, PLAIN_PAPERS, TEXTURE_PAPERS, GRADIENT_PAPERS, paperCss, isDarkPaper, photoFilter } from '../lib/look'
 import { readExif, formatTaken, placeName } from '../lib/exif'
 import { STICKER_DEFS, Sticker, stickerDef } from '../lib/stickers'
@@ -47,6 +48,8 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
   const [sheet, setSheet] = useState(null)
   const [stickerTab, setStickerTab] = useState('drawn')
   const stickerPacks = useStickerPacks()
+  const repoFrames = useRepoFrames()
+  const repoLayouts = useRepoLayouts()
   const [showSavePrompt, setShowSavePrompt] = useState(false)
   // The photo whose picture is being slid and zoomed inside its frame.
   const [cropId, setCropId] = useState(null)
@@ -895,10 +898,9 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
                 >
                   {/* Content */}
                   {el.type === 'placeholder' ? (
-                    <div style={{ width: '100%', height: '100%', border: '2px dashed #CDB38A', borderRadius: el.frame === 'circle' || el.frame === 'heart' ? '50%' : 4, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'rgba(205,179,138,0.08)', color: '#A08A68' }}>
-                      <Icon name="plus" size={30} strokeWidth={1.5} />
-                      <div style={{ fontSize: 12, marginTop: 6, fontWeight: 500 }}>Tap to add photo</div>
-                    </div>
+                    isRepoFrame(el.frame) ? (
+                      <RepoFrame frame={el.frame}><PlaceholderBox /></RepoFrame>
+                    ) : <PlaceholderBox round={el.frame === 'circle' || el.frame === 'heart'} />
                   ) : (
                     <PageElement el={el} editing />
                   )}
@@ -1056,13 +1058,11 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
       {sheet === 'layouts' && (
         <Sheet title="Layouts" subtitle="Your photos move into the new slots. Empty slots become tap-to-add placeholders." onClose={closeSheets}>
           <div className="grid max-h-[55vh] grid-cols-4 gap-2 overflow-y-auto px-4 pb-2 sm:grid-cols-5">
-            {LAYOUTS.map(l => (
-              <button key={l.id} type="button" onClick={() => applyLayout(l)}
-                className="flex flex-col items-center gap-2 rounded-2xl p-2 hover:bg-white/5 focus-visible:bg-white/5">
-                <span className="rounded-[4px] shadow-md ring-1 ring-black/20"><LayoutPreview slots={l.slots} /></span>
-                <span className="text-2xs leading-tight text-paper-300/80">{l.label}</span>
-              </button>
-            ))}
+            {LAYOUTS.map(l => <LayoutButton key={l.id} layout={l} onPick={applyLayout} />)}
+            {repoLayouts.length > 0 && (
+              <h3 className="col-span-full mt-3 px-1 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/60">More layouts</h3>
+            )}
+            {repoLayouts.map(l => <LayoutButton key={l.id} layout={l} onPick={applyLayout} />)}
           </div>
         </Sheet>
       )}
@@ -1154,6 +1154,25 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
                       <img src={selected.imageUrl} alt="" className={`frame-${f.id}`}
                         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', borderWidth: f.id === 'polaroid' ? '3px 3px 10px' : ['tape', 'corners'].includes(f.id) ? 3 : undefined, padding: ['torn', 'stamp', 'sketch'].includes(f.id) ? 4 : undefined }} />
                       <FrameDecor frame={f.id} w={44} h={44} />
+                    </span>
+                  </span>
+                  <span className={`text-center text-2xs leading-tight ${on ? 'text-brass-200' : 'text-paper-300/75'}`}>{f.label}</span>
+                </button>
+              )
+            })}
+            {repoFrames.length > 0 && (
+              <h3 className="col-span-full mt-2 px-1 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/60">More frames</h3>
+            )}
+            {repoFrames.map(f => {
+              const on = selected.frame === f.id
+              return (
+                <button key={f.id} type="button" onClick={() => updateEl(selected.id, { frame: f.id, fit: 'cover' })} aria-pressed={on}
+                  className={`flex flex-col items-center gap-2 rounded-2xl p-2 transition ${on ? 'bg-brass-400/15' : 'hover:bg-white/5'}`}>
+                  <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl bg-paper-100 p-1.5">
+                    <span className="relative block h-[52px] w-[52px]">
+                      <RepoFrame frame={f.id}>
+                        <img src={selected.imageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      </RepoFrame>
                     </span>
                   </span>
                   <span className={`text-center text-2xs leading-tight ${on ? 'text-brass-200' : 'text-paper-300/75'}`}>{f.label}</span>
@@ -1352,6 +1371,25 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 }
 
 const ELEMENT_NAMES = { photo: 'Photo', text: 'Text', sticker: 'Sticker', emoji: 'Emoji', placeholder: 'Empty photo spot' }
+
+function LayoutButton({ layout, onPick }) {
+  return (
+    <button type="button" onClick={() => onPick(layout)}
+      className="flex flex-col items-center gap-2 rounded-2xl p-2 hover:bg-white/5 focus-visible:bg-white/5">
+      <span className="rounded-[4px] shadow-md ring-1 ring-black/20"><LayoutPreview slots={layout.slots} /></span>
+      <span className="text-center text-2xs leading-tight text-paper-300/80">{layout.label}</span>
+    </button>
+  )
+}
+
+function PlaceholderBox({ round = false }) {
+  return (
+    <div style={{ width: '100%', height: '100%', border: '2px dashed #CDB38A', borderRadius: round ? '50%' : 4, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'rgba(205,179,138,0.08)', color: '#A08A68', overflow: 'hidden' }}>
+      <Icon name="plus" size={30} strokeWidth={1.5} />
+      <div style={{ fontSize: 12, marginTop: 6, fontWeight: 500, textAlign: 'center' }}>Tap to add photo</div>
+    </div>
+  )
+}
 
 function StickerButton({ def, onAdd }) {
   return (
