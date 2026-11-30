@@ -70,3 +70,45 @@ export function groupOf(publicId, assetFolder = '') {
   if (!publicId.includes('/') && !folder) return 'root'
   return null
 }
+
+// The album a MemoryBook photo was uploaded to, from its memorybook/<albumId>/
+// folder, or null for older uploads.
+export function albumOf(r) {
+  const m = /^memorybook\/([^/]+)\//.exec(r.public_id) || /^memorybook\/([^/]+)/.exec(r.asset_folder || '')
+  return m ? m[1] : null
+}
+
+// Sorts every Cloudinary photo into used, too new, someone else's, or unused.
+// `use` is { refs, albumIds }. Unused photos come back oldest first, in the
+// short form the report keeps.
+export function classify(photos, use, now = Date.now()) {
+  const out = { total: photos.length, totalBytes: 0, used: 0, recent: 0, otherFolders: 0, unused: [] }
+  for (const r of photos) {
+    out.totalBytes += r.bytes || 0
+    const group = groupOf(r.public_id, r.asset_folder)
+    if (!group) { out.otherFolders++; continue }
+    if (isUsed(r, use.refs)) { out.used++; continue }
+    if (now - Date.parse(r.created_at) < GRACE_MS) { out.recent++; continue }
+    const album = albumOf(r)
+    out.unused.push({
+      id: r.public_id, v: r.version || 0, group, bytes: r.bytes || 0, w: r.width || 0, h: r.height || 0,
+      at: r.created_at, album, albumGone: album ? !use.albumIds.has(album) : false,
+    })
+  }
+  out.unused.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  return out
+}
+
+// Why a picked photo must be kept, checked again just before deleting, or
+// null when it can go. `r` is the photo as Cloudinary has it now (or
+// undefined when it's gone).
+export function keepReason(r, refs, now = Date.now()) {
+  if (!r) return 'already gone from the cloud'
+  if (!groupOf(r.public_id, r.asset_folder)) return 'not a MemoryBook photo'
+  if (isUsed(r, refs)) return 'an album uses it now'
+  if (now - Date.parse(r.created_at) < GRACE_MS) return 'uploaded in the last day'
+  return null
+}
+
+// Document id in `unusedPhotos` for a Cloudinary public id (ids can't hold "/").
+export const looseId = publicId => publicId.replace(/\//g, '~')

@@ -75,7 +75,7 @@ export function saveBlob(blob, name) {
 
 /** Opens a chosen zip and checks it before anything is created. */
 export async function openExport(file) {
-  return readExport(new Uint8Array(await file.arrayBuffer()))
+  return readExport(new Uint8Array(await file.arrayBuffer()), file.name)
 }
 
 async function withRetry(fn, tries = 3) {
