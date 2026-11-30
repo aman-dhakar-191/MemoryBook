@@ -1,4 +1,4 @@
-const CACHE = 'memorybook-v3'
+const CACHE = 'memorybook-v4'
 
 self.addEventListener('install', e => {
   self.skipWaiting()
@@ -19,6 +19,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return
   const url = new URL(e.request.url)
   if (url.origin !== location.origin) return
+  // The app's own check for a newer release has to see the server's copy.
+  if (url.searchParams.has('check')) return
 
   // Pages: network first so a new release shows up right away; cache is the offline fallback.
   if (e.request.mode === 'navigate') {
