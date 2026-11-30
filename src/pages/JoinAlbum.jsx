@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../firebase/auth'
 import { getAlbum, joinAlbum, getMyRole } from '../firebase/firestore'
 import SignInScreen from './SignInScreen'
@@ -17,30 +17,42 @@ export default function JoinAlbum({ albumId, code, role, onJoined, onCancel }) {
   const [error, setError] = useState(null)
   const validRole = ROLE_WORDS[role] ? role : null
 
+  // The parent passes a new onJoined on every render, so keep the latest in a ref
+  // instead of re-running the join each time.
+  const onJoinedRef = useRef(onJoined)
+  onJoinedRef.current = onJoined
+  const uid = user?.uid || null
+
+  // Run the join once per signed-in person and link. It must not depend on its
+  // own progress state: changing that state would cancel the run in flight and
+  // leave the spinner up forever.
   useEffect(() => {
-    if (!user || !validRole || state !== 'idle') return
+    if (!user || !validRole) return
     let cancelled = false
     setState('joining')
+    const fail = msg => { if (!cancelled) { setState('error'); setError(msg) } }
+    const slow = setTimeout(() => fail("The album is taking too long to open. Check your connection and try the link again."), 20000)
     ;(async () => {
       try {
         // Already in it (or it's yours)? Just open it.
         const existing = await getAlbum(albumId).catch(() => null)
         if (existing) {
           const r = await getMyRole(existing, user.uid)
-          if (r && r !== 'link') { if (!cancelled) onJoined(existing, r); return }
+          if (r && r !== 'link') { clearTimeout(slow); if (!cancelled) onJoinedRef.current(existing, r); return }
         }
         await joinAlbum(albumId, code, validRole, user)
         const a = await getAlbum(albumId)
-        if (!cancelled) onJoined(a, validRole)
+        clearTimeout(slow)
+        if (!a) return fail("Couldn't open the album. Ask for a new invite link.")
+        if (!cancelled) onJoinedRef.current(a, validRole)
       } catch {
-        if (!cancelled) {
-          setState('error')
-          setError("This invite link doesn't work any more. Ask for a new one.")
-        }
+        clearTimeout(slow)
+        fail("This invite link doesn't work any more. Ask for a new one.")
       }
     })()
-    return () => { cancelled = true }
-  }, [user, albumId, code, validRole, state, onJoined])
+    return () => { cancelled = true; clearTimeout(slow) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, albumId, code, validRole])
 
   if (!validRole) {
     return <SignInScreen title="This link isn't right" body="Ask for the invite link again." onBack={onCancel} />
