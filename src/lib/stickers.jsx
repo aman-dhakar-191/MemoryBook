@@ -1,6 +1,8 @@
 // Drawn stickers. Stored on a page as { type: 'sticker', sticker: <id>, text? }.
 // Every sticker is plain SVG so it scales cleanly at any size.
 
+import { isPackSticker, usePackSvg } from './stickerPacks'
+
 const ink = '#3B2F2A'
 
 function Tape({ base, pattern, id }) {
@@ -602,7 +604,14 @@ export const STICKER_DEFS = [
 
 const STICKER_BY_ID = Object.fromEntries(STICKER_DEFS.map(s => [s.id, s]))
 
+function PackSticker({ id }) {
+  const svg = usePackSvg(id)
+  if (!svg) return null
+  return <span style={{ display: 'block', width: '100%', height: '100%' }} dangerouslySetInnerHTML={{ __html: svg }} />
+}
+
 export function Sticker({ el }) {
+  if (isPackSticker(el.sticker)) return <PackSticker id={el.sticker} />
   const def = STICKER_BY_ID[el.sticker]
   if (!def) return null
   return def.render(el)
