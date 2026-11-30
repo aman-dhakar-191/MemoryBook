@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import Sheet from '../ui/Sheet'
 import Icon from '../ui/Icon'
 import {
-  setLinkView, getInvites, createInvite, deleteInvite, getMembers, setMemberRole, removeMember,
+  setLinkView, getMembers, setMemberRole, removeMember,
+  getShares, shareWithEmail, setShareRole, unshareEmail, normalEmail, looksLikeEmail, myEmail,
 } from '../firebase/firestore'
 
 const ROLES = [
@@ -25,16 +26,18 @@ async function shareOrCopy(url, title) {
 
 export default function ShareSheet({ album, onClose, onAlbumUpdate }) {
   const [linkView, setLinkViewState] = useState(!!album.linkView)
-  const [invites, setInvites] = useState([])
+  const [shares, setShares] = useState([])
   const [members, setMembers] = useState([])
+  const [email, setEmail] = useState('')
+  const [newRole, setNewRole] = useState('viewer')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(null)
   const [flash, setFlash] = useState(null)
   const [error, setError] = useState(null)
 
   useEffect(() => {
-    Promise.all([getInvites(album.id), getMembers(album.id)])
-      .then(([i, m]) => { setInvites(i); setMembers(m) })
+    Promise.all([getShares(album.id), getMembers(album.id)])
+      .then(([sh, m]) => { setShares(sh); setMembers(m) })
       .catch(() => setError("Couldn't load who this is shared with."))
       .finally(() => setLoading(false))
   }, [album.id])
@@ -60,26 +63,39 @@ export default function ShareSheet({ album, onClose, onAlbumUpdate }) {
     })
   }
 
-  async function shareInvite(role) {
-    await run(`inv-${role}`, async () => {
-      let inv = invites.find(i => i.role === role)
-      if (!inv) {
-        inv = await createInvite(album.id, role)
-        setInvites(prev => [...prev, inv])
-      }
-      const r = await shareOrCopy(`${siteBase()}#/join/${album.id}/${inv.id}/${role}`, album.title)
-      if (r === 'copied') say('Invite link copied')
-      else if (r === 'failed') setError("Couldn't copy the link on this device.")
+  async function addPerson(e) {
+    e.preventDefault()
+    const addr = normalEmail(email)
+    if (!looksLikeEmail(addr)) { setError('That doesn\'t look like an email address.'); return }
+    if (addr === myEmail()) { setError("That's your own email. You already own this album."); return }
+    await run('add', async () => {
+      const sh = await shareWithEmail(album.id, addr, newRole)
+      setShares(prev => [...prev.filter(x => x.id !== addr), sh])
+      onAlbumUpdate?.({ ...album, sharedEmails: [...new Set([...(album.sharedEmails || []), addr])] })
+      setEmail('')
+      say(`Shared with ${addr}`)
     })
   }
 
-  async function stopInvite(role) {
-    await run(`stop-${role}`, async () => {
-      const mine = invites.filter(i => i.role === role)
-      await Promise.all(mine.map(i => deleteInvite(album.id, i.id)))
-      setInvites(prev => prev.filter(i => i.role !== role))
-      say('That invite link no longer works')
+  async function changeShareRole(addr, role) {
+    await run(`srole-${addr}`, async () => {
+      await setShareRole(album.id, addr, role)
+      setShares(prev => prev.map(x => (x.id === addr ? { ...x, role } : x)))
     })
+  }
+
+  async function unshare(addr) {
+    await run(`srm-${addr}`, async () => {
+      await unshareEmail(album.id, addr)
+      setShares(prev => prev.filter(x => x.id !== addr))
+      onAlbumUpdate?.({ ...album, sharedEmails: (album.sharedEmails || []).filter(x => x !== addr) })
+    })
+  }
+
+  async function sendLink() {
+    const r = await shareOrCopy(albumUrl, album.title)
+    if (r === 'copied') say('Album link copied')
+    else if (r === 'failed') setError("Couldn't copy the link on this device.")
   }
 
   async function changeRole(uid, role) {
@@ -107,7 +123,7 @@ export default function ShareSheet({ album, onClose, onAlbumUpdate }) {
             <Icon name="link" size={20} className="shrink-0 text-brass-300" />
             <div className="min-w-0 flex-1">
               <p className="text-sm text-paper-100">Can view, no sign-in needed</p>
-              <p className="text-xs text-paper-300/60">{linkView ? 'On. Anyone with the link can look.' : 'Off. Only people you invite can open it.'}</p>
+              <p className="text-xs text-paper-300/60">{linkView ? 'On. Anyone with the link can look.' : 'Off. Only people you add below can open it.'}</p>
             </div>
             <button type="button" role="switch" aria-checked={linkView} aria-label="Anyone with the link can view"
               onClick={toggleLink} disabled={busy === 'link'}
@@ -124,34 +140,31 @@ export default function ShareSheet({ album, onClose, onAlbumUpdate }) {
           )}
         </section>
 
-        {/* Invites */}
+        {/* Share by email */}
         <section>
-          <SectionTitle>Invite people</SectionTitle>
-          <p className="-mt-1 mb-2.5 text-xs text-paper-300/60">They sign in with Google, then the album shows up for them.</p>
-          <div className="space-y-2">
-            {ROLES.map(r => {
-              const live = invites.some(i => i.role === r.id)
-              return (
-                <div key={r.id} className="rounded-2xl bg-white/[.05] p-3.5">
-                  <div className="flex items-center gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm text-paper-100">{r.label}</p>
-                      <p className="text-xs text-paper-300/60">{r.hint}</p>
-                    </div>
-                    <button type="button" className="btn btn-sm btn-brass shrink-0" disabled={loading || busy === `inv-${r.id}`} onClick={() => shareInvite(r.id)}>
-                      <Icon name="share" size={16} />
-                      {live ? 'Share' : 'Get link'}
-                    </button>
-                  </div>
-                  {live && (
-                    <button type="button" className="mt-2 text-xs text-paper-300/70 underline-offset-2 hover:underline" disabled={busy === `stop-${r.id}`} onClick={() => stopInvite(r.id)}>
-                      Turn off this link
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+          <SectionTitle>Share with people</SectionTitle>
+          <p className="-mt-1 mb-2.5 text-xs text-paper-300/60">Add their Google email. Only that account can open it, after they sign in.</p>
+          <form onSubmit={addPerson} className="space-y-2 rounded-2xl bg-white/[.05] p-3.5">
+            <label className="sr-only" htmlFor="share-email">Their email</label>
+            <input id="share-email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false}
+              placeholder="name@gmail.com" value={email} onChange={e => setEmail(e.target.value)}
+              className="w-full rounded-xl border border-white/15 bg-night-800 px-3 py-2.5 text-sm text-paper-100 placeholder:text-paper-300/40" />
+            <div className="flex gap-2">
+              <label className="sr-only" htmlFor="share-role">What they can do</label>
+              <select id="share-role" value={newRole} onChange={e => setNewRole(e.target.value)}
+                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-night-800 px-2 py-2 text-sm text-paper-200">
+                {ROLES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+              </select>
+              <button type="submit" className="btn btn-md btn-brass shrink-0" disabled={loading || busy === 'add' || !email.trim()}>
+                {busy === 'add' ? 'Adding…' : 'Add'}
+              </button>
+            </div>
+            <p className="text-xs text-paper-300/60">{ROLES.find(r => r.id === newRole)?.hint}</p>
+          </form>
+          <button type="button" className="btn btn-md btn-outline-dark mt-2 w-full" onClick={sendLink}>
+            <Icon name="share" size={18} />
+            Send them the album link
+          </button>
         </section>
 
         {/* People */}
@@ -159,10 +172,28 @@ export default function ShareSheet({ album, onClose, onAlbumUpdate }) {
           <SectionTitle>People</SectionTitle>
           {loading ? (
             <p className="text-sm text-paper-300/60">Loading…</p>
-          ) : members.length === 0 ? (
+          ) : members.length === 0 && shares.length === 0 ? (
             <p className="text-sm text-paper-300/60">No one else yet.</p>
           ) : (
             <ul className="space-y-2">
+              {shares.map(x => (
+                <li key={x.id} className="flex items-center gap-3 rounded-2xl bg-white/[.05] p-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-semibold text-paper-100">
+                    {x.id[0].toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm text-paper-100">{x.id}</p>
+                    <label className="sr-only" htmlFor={`srole-${x.id}`}>What {x.id} can do</label>
+                    <select id={`srole-${x.id}`} value={x.role} disabled={busy === `srole-${x.id}`} onChange={e => changeShareRole(x.id, e.target.value)}
+                      className="mt-0.5 rounded-lg border border-white/15 bg-night-800 px-2 py-1 text-xs text-paper-200">
+                      {ROLES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+                    </select>
+                  </div>
+                  <button type="button" className="icon-btn btn-ghost-dark shrink-0" aria-label={`Stop sharing with ${x.id}`} disabled={busy === `srm-${x.id}`} onClick={() => unshare(x.id)}>
+                    <Icon name="close" size={18} />
+                  </button>
+                </li>
+              ))}
               {members.map(m => (
                 <li key={m.id} className="flex items-center gap-3 rounded-2xl bg-white/[.05] p-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/10 text-sm font-semibold text-paper-100">

@@ -664,7 +664,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
             <>
               <button type="button" onClick={() => setConfirmLeave(false)} className="btn btn-lg btn-outline-dark flex-1">Stay</button>
               <button type="button" className="btn btn-lg btn-danger flex-1" onClick={async () => {
-                try { await leaveAlbum(album.id, uid); onBack() } catch { setDeleteError("Couldn't leave the album. Try again."); setConfirmLeave(false) }
+                try { await leaveAlbum(album, uid); onBack() } catch { setDeleteError("Couldn't leave the album. Try again."); setConfirmLeave(false) }
               }}>Leave</button>
             </>
           }

@@ -50,11 +50,18 @@ await t('stranger cannot make a member doc without joining memberIds', assertFai
 await t('stranger cannot add someone else', assertFails(join(stranger, 'ed', 'editcode123456789', 'editor')))
 await t('stranger cannot take over the album', assertFails(updateDoc(doc(stranger, 'albums/A'), { ownerId: 'stranger' })))
 
-// Joining
-await t('editor joins with the editor code', assertSucceeds(join(ed, 'ed', 'editcode123456789', 'editor')))
-await t('contributor joins', assertSucceeds(join(con, 'con', 'contribcode1234567', 'contributor')))
-await t('viewer joins', assertSucceeds(join(vw, 'vw', 'viewcode123456789x', 'viewer')))
-await t('viewer cannot rejoin as editor', assertFails(join(vw, 'vw', 'editcode123456789', 'editor')))
+// Invite links no longer let anyone join
+await t('old invite link no longer joins', assertFails(join(ed, 'ed', 'editcode123456789', 'editor')))
+await t('owner cannot make new invite links', assertFails(setDoc(doc(owner, 'albums/A/invites/newcode1234567890'), { role: 'viewer' })))
+
+// People who joined before email sharing keep their access
+await env.withSecurityRulesDisabled(async ctx => {
+  const d = ctx.firestore()
+  for (const [u, r, c] of [['ed', 'editor', 'editcode123456789'], ['con', 'contributor', 'contribcode1234567'], ['vw', 'viewer', 'viewcode123456789x']]) {
+    await setDoc(doc(d, `albums/A/members/${u}`), { role: r, code: c, name: u, photo: null })
+  }
+  await updateDoc(doc(d, 'albums/A'), { memberIds: ['ed', 'con', 'vw'] })
+})
 await t('viewer cannot read the editor member doc', assertFails(getDoc(doc(vw, 'albums/A/members/ed'))))
 await t('viewer reads own member doc', assertSucceeds(getDoc(doc(vw, 'albums/A/members/vw'))))
 await t('viewer cannot raise own role', assertFails(updateDoc(doc(vw, 'albums/A/members/vw'), { role: 'editor' })))
@@ -109,7 +116,49 @@ await t('removed editor cannot edit', assertFails(updateDoc(doc(ed, 'albums/A/pa
 await t('removed editor cannot read', assertFails(getDoc(doc(ed, 'albums/A'))))
 await t('viewer leaves', assertSucceeds((() => { const b = writeBatch(vw); b.delete(doc(vw, 'albums/A/members/vw')); b.update(doc(vw, 'albums/A'), { memberIds: arrayRemove('vw') }); return b.commit() })()))
 await t('owner revokes an invite', assertSucceeds(deleteDoc(doc(owner, 'albums/A/invites/editcode123456789'))))
-await t('revoked invite no longer works', assertFails(join(stranger, 'stranger', 'editcode123456789', 'editor')))
+
+// Sharing by email
+await env.withSecurityRulesDisabled(async ctx => {
+  const d = ctx.firestore()
+  await setDoc(doc(d, 'albums/E'), { title: 'E', ownerId: 'owner', memberIds: [], sharedEmails: [], linkView: false })
+  await setDoc(doc(d, 'albums/E/pages/p1'), { order: 0, elements: [], createdBy: 'owner' })
+})
+const as = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore()
+const priya = as('priya', 'priya@example.com'), priyaOther = as('priya2', 'priya.other@example.com')
+const fake = as('fake', 'priya@example.com', false), vic = as('vic', 'vic@example.com')
+function share(fs, email, role) {
+  const b = writeBatch(fs)
+  b.set(doc(fs, `albums/E/access/${email}`), { role, addedAt: new Date() })
+  b.update(doc(fs, 'albums/E'), { sharedEmails: arrayUnion(email) })
+  return b.commit()
+}
+await t('stranger cannot share an album', assertFails(share(vic, 'vic@example.com', 'editor')))
+await t('cannot add access without the email on the album', assertFails(setDoc(doc(owner, 'albums/E/access/priya@example.com'), { role: 'viewer' })))
+await t('owner cannot share with a made-up role', assertFails(share(owner, 'priya@example.com', 'owner')))
+await t('owner cannot share with an uppercase email', assertFails(share(owner, 'Priya@example.com', 'viewer')))
+await t('owner shares with priya as viewer', assertSucceeds(share(owner, 'priya@example.com', 'viewer')))
+await t('priya reads the album', assertSucceeds(getDoc(doc(priya, 'albums/E'))))
+await t('priya reads pages', assertSucceeds(getDocs(collection(priya, 'albums/E/pages'))))
+await t('priya reads her own access', assertSucceeds(getDoc(doc(priya, 'albums/E/access/priya@example.com'))))
+await t('priya lists albums shared with her', assertSucceeds(getDocs(query(collection(priya, 'albums'), where('sharedEmails', 'array-contains', 'priya@example.com')))))
+await t('priya cannot list albums shared with someone else', assertFails(getDocs(query(collection(priya, 'albums'), where('sharedEmails', 'array-contains', 'vic@example.com')))))
+await t('priya as viewer cannot edit a page', assertFails(updateDoc(doc(priya, 'albums/E/pages/p1'), { elements: [1] })))
+await t('priya cannot raise her own role', assertFails(updateDoc(doc(priya, 'albums/E/access/priya@example.com'), { role: 'editor' })))
+await t('priya cannot add someone else', assertFails(share(priya, 'vic@example.com', 'viewer')))
+await t('another account of priya gets nothing', assertFails(getDoc(doc(priyaOther, 'albums/E'))))
+await t('an unverified account with her email gets nothing', assertFails(getDoc(doc(fake, 'albums/E'))))
+await t('vic cannot read priya access', assertFails(getDoc(doc(vic, 'albums/E/access/priya@example.com'))))
+await t('owner makes priya an editor', assertSucceeds(updateDoc(doc(owner, 'albums/E/access/priya@example.com'), { role: 'editor' })))
+await t('priya as editor edits the owner page', assertSucceeds(updateDoc(doc(priya, 'albums/E/pages/p1'), { elements: [2] })))
+await t('priya as editor renames the album', assertSucceeds(updateDoc(doc(priya, 'albums/E'), { title: 'Trip' })))
+await t('priya as editor cannot share it on', assertFails(updateDoc(doc(priya, 'albums/E'), { sharedEmails: arrayUnion('vic@example.com') })))
+await t('priya leaves', assertSucceeds((() => { const b = writeBatch(priya); b.delete(doc(priya, 'albums/E/access/priya@example.com')); b.update(doc(priya, 'albums/E'), { sharedEmails: arrayRemove('priya@example.com') }); return b.commit() })()))
+await t('priya cannot read after leaving', assertFails(getDoc(doc(priya, 'albums/E'))))
+await t('owner shares with vic as contributor', assertSucceeds(share(owner, 'vic@example.com', 'contributor')))
+await t('vic adds his own page', assertSucceeds(setDoc(doc(vic, 'albums/E/pages/v1'), { order: 1, elements: [], createdBy: 'vic' })))
+await t('owner removes vic', assertSucceeds((() => { const b = writeBatch(owner); b.delete(doc(owner, 'albums/E/access/vic@example.com')); b.update(doc(owner, 'albums/E'), { sharedEmails: arrayRemove('vic@example.com') }); return b.commit() })()))
+await t('vic cannot read after removal', assertFails(getDoc(doc(vic, 'albums/E'))))
+await t('cannot create an album already shared', assertFails(setDoc(doc(vic, 'albums/V'), { title: 'V', ownerId: 'vic', memberIds: [], sharedEmails: ['priya@example.com'] })))
 
 // New albums
 await t('signed-in user creates own album', assertSucceeds(setDoc(doc(stranger, 'albums/S'), { title: 'S', ownerId: 'stranger', memberIds: [] })))
