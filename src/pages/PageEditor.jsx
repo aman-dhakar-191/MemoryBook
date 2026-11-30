@@ -10,6 +10,7 @@ import PageElement, { FrameDecor, fontCss } from '../components/PageElement'
 import { FILTERS, ADJUSTMENTS, FRAMES, FONTS, HIGHLIGHTS, PLAIN_PAPERS, TEXTURE_PAPERS, GRADIENT_PAPERS, paperCss, isDarkPaper, photoFilter } from '../lib/look'
 import { readExif, formatTaken, placeName } from '../lib/exif'
 import { STICKER_DEFS, Sticker, stickerDef } from '../lib/stickers'
+import { useStickerPacks } from '../lib/stickerPacks'
 import { PAGE_W, PAGE_H, LAYOUTS, LayoutPreview } from '../lib/layouts'
 
 const EMOJI = [
@@ -45,6 +46,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
   // Which bottom sheet is open: 'layouts' | 'stickers' | 'bg' | 'frame' | 'filter' | 'arrange' | null
   const [sheet, setSheet] = useState(null)
   const [stickerTab, setStickerTab] = useState('drawn')
+  const stickerPacks = useStickerPacks()
   const [showSavePrompt, setShowSavePrompt] = useState(false)
   // The photo whose picture is being slid and zoomed inside its frame.
   const [cropId, setCropId] = useState(null)
@@ -1092,14 +1094,17 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
             <button type="button" className="chip" aria-pressed={stickerTab === 'emoji'} onClick={() => setStickerTab('emoji')}>Emoji</button>
           </div>
           {stickerTab === 'drawn' ? (
-            <div className="grid max-h-[50vh] grid-cols-4 gap-2 overflow-y-auto px-3 pb-2 min-[420px]:grid-cols-5">
-              {STICKER_DEFS.map(def => (
-                <button key={def.id} type="button" onClick={() => addSticker(def)} aria-label={`Add ${def.label}`}
-                  className="flex h-20 items-center justify-center rounded-2xl bg-paper-100/95 p-2 hover:bg-paper-50 active:scale-95 motion-reduce:active:scale-100">
-                  <span className="block" style={{ width: def.w >= def.h ? 60 : 60 * def.w / def.h, height: def.w >= def.h ? 60 * def.h / def.w : 60 }}>
-                    <Sticker el={{ sticker: def.id, text: def.defaultText?.() }} />
-                  </span>
-                </button>
+            <div className="max-h-[50vh] overflow-y-auto px-3 pb-2">
+              <div className="grid grid-cols-4 gap-2 min-[420px]:grid-cols-5">
+                {STICKER_DEFS.map(def => <StickerButton key={def.id} def={def} onAdd={addSticker} />)}
+              </div>
+              {stickerPacks.map(pack => (
+                <section key={pack.id} aria-label={pack.name} className="mt-4">
+                  <h3 className="mb-2 px-1 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/60">{pack.name}</h3>
+                  <div className="grid grid-cols-4 gap-2 min-[420px]:grid-cols-5">
+                    {pack.stickers.map(def => <StickerButton key={def.id} def={def} onAdd={addSticker} />)}
+                  </div>
+                </section>
               ))}
             </div>
           ) : (
@@ -1347,6 +1352,17 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 }
 
 const ELEMENT_NAMES = { photo: 'Photo', text: 'Text', sticker: 'Sticker', emoji: 'Emoji', placeholder: 'Empty photo spot' }
+
+function StickerButton({ def, onAdd }) {
+  return (
+    <button type="button" onClick={() => onAdd(def)} aria-label={`Add ${def.label}`}
+      className="flex h-20 items-center justify-center rounded-2xl bg-paper-100/95 p-2 hover:bg-paper-50 active:scale-95 motion-reduce:active:scale-100">
+      <span className="block" style={{ width: def.w >= def.h ? 60 : 60 * def.w / def.h, height: def.w >= def.h ? 60 * def.h / def.w : 60 }}>
+        <Sticker el={{ sticker: def.id, text: def.defaultText?.() }} />
+      </span>
+    </button>
+  )
+}
 
 function DockButton({ icon, label, onClick, active, primary, tone, disabled }) {
   const color = tone === 'danger'
