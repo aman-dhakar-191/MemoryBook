@@ -218,13 +218,31 @@ function summarise(manifest) {
  * there with the same SHA-256 (so the bytes are exactly what was opened),
  * and nothing else is in the zip. Returns { ok, problems, manifest, entries }.
  */
-export async function readExport(zipBytes) {
+// What a file that isn't a readable zip seems to be, from its first bytes.
+export function describeNotZip(bytes, name = '') {
+  const size = bytes.length
+  const sizeText = size >= 1e6 ? `${(size / 1e6).toFixed(1)} MB` : size >= 1e3 ? `${Math.round(size / 1e3)} KB` : `${size} bytes`
+  const who = name ? `“${name}” (${sizeText})` : `The file (${sizeText})`
+  if (!size) return `${who} is empty. The download may not have finished; download it again.`
+  const head = bytes.subarray(0, 512)
+  const text = String.fromCharCode(...head.subarray(0, 64)).trimStart().toLowerCase()
+  const starts = (...b) => b.every((x, i) => head[i] === x)
+  if (starts(0x50, 0x4b)) return `${who} is a zip, but it's cut short or damaged. The download may not have finished; download it again.`
+  if (text.startsWith('<!doctype html') || text.startsWith('<html') || text.startsWith('<')) return `${who} is a web page, not the zip. The browser saved the download page instead of the file; download it again, or use "Download" rather than opening it.`
+  if (starts(0xff, 0xd8) || starts(0x89, 0x50, 0x4e, 0x47)) return `${who} is a picture, not a zip.`
+  if (starts(0x25, 0x50, 0x44, 0x46)) return `${who} is a PDF, not a zip.`
+  if (text.startsWith('{')) return `${who} is a text file, not a zip. Pick the .zip itself.`
+  return `${who} isn't a zip file. Pick the .zip a backup made.`
+}
+
+export async function readExport(zipBytes, name = '') {
   const problems = []
+  const bytes = zipBytes instanceof Uint8Array ? zipBytes : new Uint8Array(zipBytes)
   let entries
   try {
-    entries = unzipSync(zipBytes instanceof Uint8Array ? zipBytes : new Uint8Array(zipBytes))
+    entries = unzipSync(bytes)
   } catch {
-    return { ok: false, problems: ["This isn't a zip file, or it's damaged."], manifest: null, entries: {} }
+    return { ok: false, problems: [describeNotZip(bytes, name)], manifest: null, entries: {} }
   }
   let manifest = null
   try {

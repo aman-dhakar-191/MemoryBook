@@ -207,9 +207,9 @@ function ImportCard({ onOpen, onImported }) {
   return (
     <Card icon="upload" title="Restore from a backup"
       body="Opens a zip made above and adds each album to your shelf as a new album, with its photos uploaded again. Albums you already have are never changed.">
-      <input ref={inputRef} type="file" accept=".zip,application/zip" className="hidden" onChange={pick} />
+      <input ref={inputRef} type="file" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" className="hidden" onChange={pick} />
       <button type="button" className="btn btn-md btn-quiet" disabled={!!busy} onClick={() => inputRef.current?.click()}>
-        <Icon name="images" size={18} /> Choose a zip
+        <Icon name="file" size={18} /> Choose a zip
       </button>
       {busy && <Progress {...busy} />}
       {error && <Problems items={[error]} />}
