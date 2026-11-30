@@ -1,6 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react'
-const TestAdmin = lazy(() => import('./pages/AdminCenter'))
-const ADMIN_TEST = window.location.hash === '#/admin-test'
+import { useState, useEffect } from 'react'
 import AlbumsHome from './pages/AlbumsHome'
 import BookView from './pages/BookView'
 import NoAccess from './pages/NoAccess'
@@ -107,11 +105,6 @@ export default function App() {
     setInitialPageIndex(0)
   }
 
-  // TEMP test hook, removed before merge.
-  if (ADMIN_TEST) {
-    const AdminCenter = TestAdmin
-    return <Suspense fallback={null}><AdminCenter uid={null} albums={[{ id: 'h84WtmMJZnpmXIys033m', title: 'Claude test album' }]} onBack={() => {}} onOpen={() => {}} /></Suspense>
-  }
   if (!ready || restoring) {
     return (
       <div className="reading-room flex h-[100dvh] flex-col items-center justify-center gap-4" role="status" aria-label="Loading">
