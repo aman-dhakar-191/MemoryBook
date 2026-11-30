@@ -15,6 +15,11 @@ export default function JoinAlbum({ albumId, code, role, onJoined, onCancel }) {
   const { user } = useAuth()
   const [state, setState] = useState('idle') // idle | joining | error
   const [error, setError] = useState(null)
+  const [slowHint, setSlowHint] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setSlowHint(true), 8000)
+    return () => clearTimeout(t)
+  }, [])
   const validRole = ROLE_WORDS[role] ? role : null
 
   // The parent passes a new onJoined on every render, so keep the latest in a ref
@@ -82,6 +87,15 @@ export default function JoinAlbum({ albumId, code, role, onJoined, onCancel }) {
         <div role="status" className="flex flex-col items-center gap-4 text-ink-500">
           <div className="h-10 w-10 animate-spin rounded-full border-2 border-leather-400/25 border-t-leather-500 motion-reduce:animate-none" />
           Opening the album…
+          {slowHint && (
+            <div className="mt-2 flex flex-col items-center gap-2 text-sm">
+              <span>This is taking longer than it should.</span>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => window.location.reload()} className="btn btn-md btn-primary">Reload</button>
+                <button type="button" onClick={onCancel} className="btn btn-md btn-quiet">Go to my albums</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
