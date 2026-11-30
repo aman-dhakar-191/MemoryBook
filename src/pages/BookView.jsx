@@ -244,13 +244,22 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
     const file = accepted[0]
     if (!file) return
     setUploadingCover(true)
+    let url
     try {
-      const { url } = await uploadPhotoOnce(file, album.id)
-      setCoverUrl(url)
+      ({ url } = await uploadPhotoOnce(file, album.id))
+    } catch (err) {
+      setDeleteError(`Couldn't upload the cover photo${err?.message ? `: ${err.message}` : '.'}`)
+      setUploadingCover(false)
+      return
+    }
+    try {
       await updateAlbum(album.id, { coverUrl: url })
+      setCoverUrl(url)
       onAlbumUpdate?.({ ...album, coverUrl: url })
-    } catch {
-      setDeleteError("Couldn't upload the cover photo. Try again.")
+    } catch (err) {
+      setDeleteError(err?.code === 'permission-denied'
+        ? "The photo uploaded, but you can't change this album's cover."
+        : "The photo uploaded, but the new cover didn't save. Try again.")
     } finally {
       setUploadingCover(false)
     }

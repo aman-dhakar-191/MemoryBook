@@ -19,7 +19,6 @@ const PAPERS = [
   { id: 'paper:dots', label: 'Dots' }, { id: 'grad:blush', label: 'Blush' }, { id: '#1e1e2e', label: 'Night' },
 ]
 const MAX_PHOTOS = 80
-const MAX_EDGE = 2560
 const THUMB = 0.2
 
 // Date and place from the photo, stored on its element for captions and "On this day".
@@ -40,25 +39,6 @@ function readAspect(url) {
     img.onerror = () => resolve(1)
     img.src = url
   })
-}
-
-// Phone photos can be 5 MB or more. Shrink very large ones before upload so a
-// big batch doesn't take forever; 2560 px is far more than a page needs.
-async function shrink(file) {
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file
-  try {
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
-    const k = MAX_EDGE / Math.max(bmp.width, bmp.height)
-    if (k >= 1) { bmp.close?.(); return file }
-    const c = document.createElement('canvas')
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
-    bmp.close?.()
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9))
-    return blob ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file
-  } catch {
-    return file
-  }
 }
 
 export default function AutoArrange({ album, startOrder, onClose, onDone }) {
@@ -120,7 +100,7 @@ export default function AutoArrange({ album, startOrder, onClose, onDone }) {
       while (next < total) {
         const i = next++
         try {
-          uploaded[i] = await uploadPhotoOnce(ordered[i].file, album.id, { prepare: shrink })
+          uploaded[i] = await uploadPhotoOnce(ordered[i].file, album.id)
         } catch {
           failed++
         }
