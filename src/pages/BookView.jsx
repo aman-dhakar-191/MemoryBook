@@ -21,12 +21,39 @@ export const PAGE_W = 460
 export const PAGE_H = 640
 const RATIO = PAGE_W / PAGE_H
 
-const FlipPage = React.forwardRef(({ children, className = '', style, w, h }, ref) => (
-  <div ref={ref} className={className} style={{ width: w, height: h, overflow: 'hidden', ...style }}>
+// `hard` pages (the covers) turn like stiff board instead of bending like paper.
+const FlipPage = React.forwardRef(({ children, className = '', style, w, h, hard = false }, ref) => (
+  <div ref={ref} className={className} data-density={hard ? 'hard' : 'soft'} style={{ width: w, height: h, overflow: 'hidden', ...style }}>
     {children}
   </div>
 ))
 FlipPage.displayName = 'FlipPage'
+
+// The stack of page edges beside the open book: thicker on the side with more
+// pages, so you can see how far through the album you are.
+function PageEdges({ spread, turned, total }) {
+  const left = Math.max(0, turned - (spread ? 1 : 0))
+  const right = Math.max(0, total - 1 - turned - (spread ? 1 : 0))
+  const px = n => Math.min(9, Math.round(n / 2.5))
+  const edge = (side, n) => {
+    const w = px(n)
+    if (!w) return null
+    // In a spread the cover sits alone on one half, so its edges hug that half.
+    const atCover = spread && turned === 0
+    const atBack = spread && turned >= total - 1
+    if ((side === 'left' && atCover) || (side === 'right' && atBack)) return null
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute"
+        style={{
+          top: 3, bottom: 3, width: w, [side]: -w,
+          background: `repeating-linear-gradient(90deg, #F4ECDD 0 1px, #D9CCB5 1px 2px)`,
+          borderRadius: side === 'left' ? '3px 0 0 3px' : '0 3px 3px 0',
+          boxShadow: '0 2px 6px rgba(0,0,0,.35)',
+        }} />
+    )
+  }
+  return <>{edge('left', left)}{edge('right', right)}</>
+}
 
 // Work out the page size: two-page spread on wide screens, single page on phones.
 function fitBook(w, h) {
@@ -71,6 +98,9 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState(null)
   const [currentFlipPage, setCurrentFlipPage] = useState(initialPageIndex)
+  const [reduceMotion] = useState(() => {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
+  })
   const returnPageRef = useRef(initialPageIndex)
   const [jumpMode, setJumpMode] = useState(false)
   const [jumpInput, setJumpInput] = useState('')
@@ -452,6 +482,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
           </div>
         ) : (
           <div style={{ width: spread ? pageW * 2 : pageW, height: pageH }} className="relative">
+            <PageEdges spread={spread} turned={currentFlipPage} total={(pages.length || 1) + 2} />
             <HTMLFlipBook
               key={`${pages.map(p => p.id).join('.')}-${pageW}-${spread}-${album.theme?.cover || ''}-${album.theme?.texture || ''}-${coverUrl || ''}`}
               ref={bookRef}
@@ -460,17 +491,18 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
               size="fixed"
               startPage={startPage}
               showCover
-              flippingTime={650}
+              flippingTime={reduceMotion ? 250 : 850}
               usePortrait
-              drawShadow
-              maxShadowOpacity={0.5}
+              drawShadow={!reduceMotion}
+              maxShadowOpacity={0.65}
+              swipeDistance={24}
               mobileScrollSupport={false}
               className="shadow-spread"
               onInit={e => { if (typeof e.data === 'number') setCurrentFlipPage(e.data) }}
               onFlip={handleFlip}
             >
               {/* Front cover */}
-              <FlipPage w={pageW} h={pageH} className="relative isolate">
+              <FlipPage w={pageW} h={pageH} hard className="relative isolate">
                 {/* The flip library rewrites the page's own style, so the colour sits on a layer inside it. */}
                 <div className="leather absolute inset-0 -z-10" style={coverStyle(album)} />
                 <div className="absolute inset-y-0 left-0 z-10 w-[5%] bg-gradient-to-r from-black/50 to-transparent" />
@@ -530,19 +562,22 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
                     <div style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${k})`, transformOrigin: 'top left' }}>
                       <BookPage page={page} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} />
                     </div>
-                    {spread && (
+                    {spread ? (
                       // soft gutter shading where the spread folds into the spine
                       <div
                         aria-hidden="true"
                         className={`pointer-events-none absolute inset-y-0 w-[7%] ${i % 2 === 0 ? 'right-0 bg-gradient-to-l' : 'left-0 bg-gradient-to-r'} from-black/[.12] to-transparent`}
                       />
+                    ) : (
+                      // one page at a time: a faint binding along the left edge
+                      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-[4%] bg-gradient-to-r from-black/[.10] to-transparent" />
                     )}
                   </FlipPage>
                 ))
               )}
 
               {/* Back cover */}
-              <FlipPage w={pageW} h={pageH} className="relative isolate">
+              <FlipPage w={pageW} h={pageH} hard className="relative isolate">
                 {/* The flip library rewrites the page's own style, so the colour sits on a layer inside it. */}
                 <div className="leather absolute inset-0 -z-10" style={coverStyle(album)} />
                 <div className="absolute inset-y-0 right-0 w-[5%] bg-gradient-to-l from-black/50 to-transparent" />
