@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import AlbumsHome from './pages/AlbumsHome'
 import BookView from './pages/BookView'
-import JoinAlbum from './pages/JoinAlbum'
+import NoAccess from './pages/NoAccess'
 import SignInScreen from './pages/SignInScreen'
 import { getAlbum, getMyRole } from './firebase/firestore'
 import { useAuth } from './firebase/auth'
@@ -11,14 +11,15 @@ import { useAuth } from './firebase/auth'
 //   #/{albumId}                   → book view (cover)
 //   #/{albumId}/{pageIndex}       → book view (page N)
 //   #/{albumId}/edit/{pageId}     → page editor
-//   #/join/{albumId}/{code}/{role} → accept an invite
+//   #/join/{albumId}/...          → old invite link, opens like #/{albumId}
 
 function parseHash() {
   const raw = window.location.hash.replace(/^#\/?/, '')
   if (!raw) return { view: 'albums' }
   const parts = raw.split('/')
-  if (parts[0] === 'join' && parts.length >= 4) {
-    return { view: 'join', albumId: parts[1], code: parts[2], role: parts[3] }
+  // Old invite links: sharing is by email now, so treat them as album links.
+  if (parts[0] === 'join' && parts[1]) {
+    return { view: 'album', albumId: parts[1], pageIndex: 0 }
   }
   if (parts.length >= 3 && parts[1] === 'edit') {
     return { view: 'editor', albumId: parts[0], pageId: parts[2] }
@@ -33,10 +34,7 @@ export default function App() {
   const uid = user?.uid || null
   const [album, setAlbum] = useState(null)
   const [role, setRole] = useState(null)
-  const [join, setJoin] = useState(() => {
-    const h = parseHash()
-    return h.view === 'join' ? h : null
-  })
+  const [noAccess, setNoAccess] = useState(false) // signed in, but this album isn't shared with them
   const [initialEditPageId, setInitialEditPageId] = useState(null)
   const [initialPageIndex, setInitialPageIndex] = useState(0)
   const [restoring, setRestoring] = useState(true)
@@ -46,21 +44,24 @@ export default function App() {
   useEffect(() => {
     if (!ready) return
     const { view, albumId, pageId, pageIndex } = parseHash()
-    if (view === 'join' || !albumId) { setRestoring(false); return }
+    if (!albumId) { setRestoring(false); return }
     setRestoring(true)
+    setNoAccess(false)
     getAlbum(albumId)
       .then(async a => {
         if (!a) { history.replaceState({}, '', '#/'); return }
         const r = await getMyRole(a, uid)
-        if (!r) { if (!uid) setBlocked(true); else history.replaceState({}, '', '#/'); return }
+        if (!r) { setAlbum(null); if (!uid) setBlocked(true); else setNoAccess(true); return }
         setBlocked(false)
         setAlbum(a)
         setRole(r)
         if (pageId) setInitialEditPageId(pageId)
         if (pageIndex) setInitialPageIndex(pageIndex)
       })
-      .catch(() => {
+      .catch(err => {
+        setAlbum(null)
         if (!uid) setBlocked(true)
+        else if (err?.code === 'permission-denied') setNoAccess(true)
         else history.replaceState({}, '', '#/')
       })
       .finally(() => setRestoring(false))
@@ -74,7 +75,7 @@ export default function App() {
       if (view === 'albums') {
         setAlbum(null)
         setRole(null)
-        setJoin(null)
+        setNoAccess(false)
         setInitialEditPageId(null)
         setInitialPageIndex(0)
       } else if (view === 'album') {
@@ -99,6 +100,7 @@ export default function App() {
     setAlbum(null)
     setRole(null)
     setBlocked(false)
+    setNoAccess(false)
     setInitialEditPageId(null)
     setInitialPageIndex(0)
   }
@@ -111,14 +113,8 @@ export default function App() {
     )
   }
 
-  if (join) {
-    return (
-      <JoinAlbum
-        {...join}
-        onJoined={(a, r) => { setJoin(null); history.replaceState({}, '', '#/'); openAlbum(a, r) }}
-        onCancel={() => { setJoin(null); history.replaceState({}, '', '#/') }}
-      />
-    )
+  if (noAccess && uid) {
+    return <NoAccess email={user?.email} onBack={closeAlbum} />
   }
 
   if (blocked && !uid) {

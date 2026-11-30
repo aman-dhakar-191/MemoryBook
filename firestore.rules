@@ -9,8 +9,12 @@ rules_version = '2';
 //   viewer       look only
 //   anyone       look only, if the owner turned on "anyone with the link can view"
 //
-// People join an album with an invite link the owner makes. The link's code is
-// the id of a doc in albums/{albumId}/invites, which only the owner can read.
+// The owner shares an album with a person's email. Someone gets in only when
+// they're signed in with a Google account whose verified email matches: the
+// email is the id of a doc in albums/{albumId}/access, and the album's
+// sharedEmails list mirrors those ids so people can find their shared albums.
+// People who joined with an invite link before this (albums/{albumId}/members)
+// keep their access until the owner removes them; new invite links don't work.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -19,16 +23,33 @@ service cloud.firestore {
 
     function albumPath(albumId) { return /databases/$(database)/documents/albums/$(albumId); }
     function memberPath(albumId, uid) { return /databases/$(database)/documents/albums/$(albumId)/members/$(uid); }
-    function invitePath(albumId, code) { return /databases/$(database)/documents/albums/$(albumId)/invites/$(code); }
+    function accessPath(albumId, email) { return /databases/$(database)/documents/albums/$(albumId)/access/$(email); }
+
+    // The signed-in person's email, lowercased, only when Google verified it.
+    function myEmail() {
+      return signedIn()
+          && request.auth.token.get('email_verified', false) == true
+          && request.auth.token.get('email', '') is string
+        ? request.auth.token.get('email', '').lower()
+        : '';
+    }
 
     function album(albumId) { return get(albumPath(albumId)).data; }
     function isOwnerOf(data) { return signedIn() && data.get('ownerId', '') == me(); }
     function isOwner(albumId) { return isOwnerOf(album(albumId)); }
 
-    function myRole(albumId) {
+    function emailRole(albumId) {
+      let e = myEmail();
+      return e != '' && exists(accessPath(albumId, e)) ? get(accessPath(albumId, e)).data.role : '';
+    }
+    function memberRole(albumId) {
       return signedIn() && exists(memberPath(albumId, me()))
         ? get(memberPath(albumId, me())).data.role
         : '';
+    }
+    function myRole(albumId) {
+      let r = emailRole(albumId);
+      return r != '' ? r : memberRole(albumId);
     }
     function canEditAll(albumId) { return isOwner(albumId) || myRole(albumId) == 'editor'; }
     function isContributor(albumId) { return myRole(albumId) == 'contributor'; }
@@ -45,11 +66,14 @@ service cloud.firestore {
       allow get: if canView(albumId);
       // Home screen lists: albums I own, and albums shared with me.
       allow list: if signedIn()
-        && (resource.data.get('ownerId', '') == me() || me() in resource.data.get('memberIds', []));
+        && (resource.data.get('ownerId', '') == me()
+            || me() in resource.data.get('memberIds', [])
+            || (myEmail() != '' && myEmail() in resource.data.get('sharedEmails', [])));
 
       allow create: if signedIn()
         && request.resource.data.ownerId == me()
         && request.resource.data.get('memberIds', []).size() == 0
+        && request.resource.data.get('sharedEmails', []).size() == 0
         && request.resource.data.get('linkView', false) == false;
 
       allow update: if
@@ -58,14 +82,14 @@ service cloud.firestore {
         // An editor can change how the album looks, not who it's shared with.
         || (myRole(albumId) == 'editor'
             && onlyChanges(['title', 'coverUrl', 'coverPath', 'theme', 'updatedAt']))
-        // Joining: add myself to memberIds in the same write that makes my member doc.
-        || (signedIn()
-            && onlyChanges(['memberIds'])
-            && !(me() in resource.data.get('memberIds', []))
-            && request.resource.data.memberIds.toSet()
-                 == resource.data.get('memberIds', []).toSet().union([me()].toSet())
-            && request.resource.data.memberIds.size() == resource.data.get('memberIds', []).size() + 1
-            && existsAfter(memberPath(albumId, me())))
+        // Leaving an album shared with my email: take my email off in the same
+        // write that deletes my access doc.
+        || (myEmail() != ''
+            && onlyChanges(['sharedEmails'])
+            && myEmail() in resource.data.get('sharedEmails', [])
+            && request.resource.data.sharedEmails.toSet()
+                 == resource.data.sharedEmails.toSet().difference([myEmail()].toSet())
+            && !existsAfter(accessPath(albumId, myEmail())))
         // Leaving: take myself off memberIds in the same write that deletes my member doc.
         || (signedIn()
             && onlyChanges(['memberIds'])
@@ -101,19 +125,23 @@ service cloud.firestore {
         allow delete: if isOwner(albumId);
       }
 
+      // Who the album is shared with, by email. Only the owner adds or changes
+      // people; a person can see and remove only their own entry.
+      match /access/{email} {
+        allow read: if isOwner(albumId) || (myEmail() != '' && email == myEmail());
+        allow create, update: if isOwner(albumId)
+          && email == email.lower()
+          && email.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$')
+          && request.resource.data.keys().hasOnly(['role', 'addedAt'])
+          && validRole(request.resource.data.role)
+          && getAfter(albumPath(albumId)).data.get('sharedEmails', []).hasAny([email]);
+        allow delete: if isOwner(albumId) || (myEmail() != '' && email == myEmail());
+      }
+
+      // People who joined with an invite link before email sharing.
       match /members/{uid} {
         // The owner sees everyone it's shared with; a member sees only their own entry.
         allow read: if isOwner(albumId) || (signedIn() && uid == me());
-
-        // Joining with an invite code. The role must be the invite's role.
-        allow create: if signedIn()
-          && uid == me()
-          && !isOwner(albumId)
-          && request.resource.data.keys().hasOnly(['role', 'code', 'name', 'photo', 'joinedAt'])
-          && request.resource.data.code is string
-          && exists(invitePath(albumId, request.resource.data.code))
-          && request.resource.data.role == get(invitePath(albumId, request.resource.data.code)).data.role
-          && getAfter(albumPath(albumId)).data.memberIds.hasAny([me()]);
 
         // Only the owner changes someone's role.
         allow update: if isOwner(albumId)
@@ -124,12 +152,9 @@ service cloud.firestore {
         allow delete: if isOwner(albumId) || (signedIn() && uid == me());
       }
 
+      // Old invite links. Only cleanup is left.
       match /invites/{code} {
         allow read, delete: if isOwner(albumId);
-        allow create: if isOwner(albumId)
-          && code.size() >= 16
-          && request.resource.data.keys().hasOnly(['role', 'createdAt'])
-          && validRole(request.resource.data.role);
       }
     }
 

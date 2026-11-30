@@ -3,7 +3,7 @@ import {
   doc, getDoc, getDocs, onSnapshot, orderBy, query, where, serverTimestamp,
   arrayUnion, arrayRemove,
 } from 'firebase/firestore'
-import { db } from './config'
+import { db, auth } from './config'
 import { currentUid } from './auth'
 
 function tsMillis(t) {
@@ -11,6 +11,14 @@ function tsMillis(t) {
 }
 const newestFirst = (a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt)
 const asList = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }))
+
+// The signed-in person's email, lowercased, when Google has verified it.
+export function myEmail() {
+  const u = auth.currentUser
+  return u?.email && u.emailVerified ? u.email.toLowerCase() : null
+}
+export const normalEmail = e => (e || '').trim().toLowerCase()
+export const looksLikeEmail = e => /^[^@/\s]+@[^@/\s]+\.[^@/\s]+$/.test(e)
 
 export async function getAlbum(albumId) {
   const snap = await getDoc(doc(db, 'albums', albumId))
@@ -27,11 +35,19 @@ export async function getAlbums() {
 
 // Albums I own, and albums someone shared with me.
 export async function getMyAlbums(uid) {
-  const [owned, shared] = await Promise.all([
+  const email = myEmail()
+  const [owned, byMember, byEmail] = await Promise.all([
     getDocs(query(collection(db, 'albums'), where('ownerId', '==', uid))),
     getDocs(query(collection(db, 'albums'), where('memberIds', 'array-contains', uid))),
+    // Before the email-sharing rules are published this query is refused; the
+    // rest of the shelf still loads.
+    email ? getDocs(query(collection(db, 'albums'), where('sharedEmails', 'array-contains', email))).catch(() => null) : null,
   ])
-  return { owned: asList(owned).sort(newestFirst), shared: asList(shared).sort(newestFirst) }
+  const shared = new Map()
+  for (const a of [...asList(byMember), ...(byEmail ? asList(byEmail) : [])]) {
+    if (a.ownerId !== uid) shared.set(a.id, a)
+  }
+  return { owned: asList(owned).sort(newestFirst), shared: [...shared.values()].sort(newestFirst) }
 }
 
 // Albums made before login existed have no owner. Null when the list can't be
@@ -64,6 +80,13 @@ export async function createAlbum(title) {
 export async function getMyRole(album, uid) {
   if (!album.ownerId) return 'legacy'
   if (uid && album.ownerId === uid) return 'owner'
+  const email = uid ? myEmail() : null
+  if (email && (album.sharedEmails || []).includes(email)) {
+    try {
+      const a = await getDoc(doc(db, 'albums', album.id, 'access', email))
+      if (a.exists()) return a.data().role
+    } catch { /* fall through */ }
+  }
   if (uid && (album.memberIds || []).includes(uid)) {
     try {
       const m = await getDoc(doc(db, 'albums', album.id, 'members', uid))
@@ -132,8 +155,36 @@ export async function joinAlbum(albumId, code, role, user) {
   await b.commit()
 }
 
-export async function leaveAlbum(albumId, uid) {
-  return removeMember(albumId, uid)
+// Who an album is shared with, by email (owner only).
+export async function getShares(albumId) {
+  return asList(await getDocs(collection(db, 'albums', albumId, 'access')))
+}
+
+export async function shareWithEmail(albumId, email, role) {
+  const e = normalEmail(email)
+  const b = writeBatch(db)
+  b.set(doc(db, 'albums', albumId, 'access', e), { role, addedAt: serverTimestamp() })
+  b.update(doc(db, 'albums', albumId), { sharedEmails: arrayUnion(e) })
+  await b.commit()
+  return { id: e, role }
+}
+
+export function setShareRole(albumId, email, role) {
+  return updateDoc(doc(db, 'albums', albumId, 'access', email), { role })
+}
+
+export async function unshareEmail(albumId, email) {
+  const b = writeBatch(db)
+  b.delete(doc(db, 'albums', albumId, 'access', email))
+  b.update(doc(db, 'albums', albumId), { sharedEmails: arrayRemove(email) })
+  await b.commit()
+}
+
+// Leave an album someone shared with me, by email or from an old invite.
+export async function leaveAlbum(album, uid) {
+  const email = myEmail()
+  if (email && (album.sharedEmails || []).includes(email)) await unshareEmail(album.id, email)
+  if ((album.memberIds || []).includes(uid)) await removeMember(album.id, uid)
 }
 
 export async function updateAlbum(id, data) {
