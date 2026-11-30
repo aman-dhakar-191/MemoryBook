@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { signInWithGoogle, signInErrorText } from '../firebase/auth'
+import { signInWithGoogle, signInErrorText, useAuth } from '../firebase/auth'
 
 function GoogleMark() {
   return (
@@ -14,7 +14,10 @@ function GoogleMark() {
 
 export default function SignInButton({ className = '', label = 'Sign in with Google', onSignedIn }) {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
+  const { redirectError } = useAuth()
+  // undefined until they try again, so a failed full-page sign-in still shows.
+  const [error, setError] = useState(undefined)
+  const shown = error !== undefined ? error : (redirectError ? signInErrorText(redirectError) : null)
 
   async function go() {
     setBusy(true); setError(null)
@@ -35,7 +38,7 @@ export default function SignInButton({ className = '', label = 'Sign in with Goo
         <GoogleMark />
         {busy ? 'Signing in…' : label}
       </button>
-      {error && <p className="mt-3 max-w-xs text-center text-sm text-danger-600" role="alert">{error}</p>}
+      {shown && <p className="mt-3 max-w-xs text-center text-sm text-danger-600" role="alert">{shown}</p>}
     </div>
   )
 }
