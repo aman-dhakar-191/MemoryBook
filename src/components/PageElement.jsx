@@ -47,14 +47,38 @@ function Text({ el, editing }) {
   )
 }
 
+// How a photo sits inside its box when it fills it: cropX and cropY (0 to 100,
+// where in the photo the box looks) and cropZoom (1 or more). Older photos have
+// none of these and stay centred, as before.
+export function cropStyle(el) {
+  if (el.fit !== 'cover') return { objectFit: 'contain' }
+  const x = el.cropX ?? 50, y = el.cropY ?? 50, z = el.cropZoom || 1
+  return {
+    objectFit: 'cover',
+    objectPosition: `${x}% ${y}%`,
+    ...(z > 1 ? { transform: `scale(${z})`, transformOrigin: `${x}% ${y}%` } : {}),
+  }
+}
+
 function Photo({ el }) {
   const frame = el.frame || 'none'
+  const zoomed = el.fit === 'cover' && (el.cropZoom || 1) > 1
+  // A zoomed photo is drawn inside the frame, so the frame's border stays put
+  // while the picture grows behind it.
   return (
     <>
-      <img src={el.imageUrl} alt=""
-        className={`frame-${frame} filter-${el.filter || 'none'}`}
-        draggable={false}
-        style={{ width: '100%', height: '100%', objectFit: el.fit === 'cover' ? 'cover' : 'contain', display: 'block', pointerEvents: 'none', filter: photoFilter(el) }} />
+      {zoomed ? (
+        <div className={`frame-${frame} filter-${el.filter || 'none'}`}
+          style={{ width: '100%', height: '100%', overflow: 'hidden', pointerEvents: 'none', filter: photoFilter(el) }}>
+          <img src={el.imageUrl} alt="" draggable={false}
+            style={{ width: '100%', height: '100%', display: 'block', ...cropStyle(el) }} />
+        </div>
+      ) : (
+        <img src={el.imageUrl} alt=""
+          className={`frame-${frame} filter-${el.filter || 'none'}`}
+          draggable={false}
+          style={{ width: '100%', height: '100%', display: 'block', pointerEvents: 'none', filter: photoFilter(el), ...cropStyle(el) }} />
+      )}
       <FrameDecor frame={frame} w={el.width} h={el.height} />
     </>
   )

@@ -46,6 +46,9 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
   const [sheet, setSheet] = useState(null)
   const [stickerTab, setStickerTab] = useState('drawn')
   const [showSavePrompt, setShowSavePrompt] = useState(false)
+  // The photo whose picture is being slid and zoomed inside its frame.
+  const [cropId, setCropId] = useState(null)
+  const natSizes = useRef({}) // imageUrl -> { w, h } of the photo file
   const [scale, setScale] = useState(1)
 
   const canvasRef = useRef(null)
@@ -77,6 +80,40 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 
   const selected = elements.find(e => e.id === selectedId)
   const textOverlayEl = elements.find(e => e.id === textOverlayId)
+  const cropping = !!cropId && selected?.id === cropId && selected.type === 'photo'
+
+  // Leave crop mode when another element (or nothing) gets selected.
+  useEffect(() => { if (cropId && selectedId !== cropId) setCropId(null) }, [selectedId, cropId])
+
+  function startCrop() {
+    if (!selected || selected.type !== 'photo') return
+    const url = selected.imageUrl
+    if (url && !natSizes.current[url]) {
+      const img = new Image()
+      img.onload = () => { natSizes.current[url] = { w: img.naturalWidth, h: img.naturalHeight } }
+      img.src = url
+    }
+    // Cropping only means something when the photo fills its box.
+    if (selected.fit !== 'cover') updateEl(selected.id, { fit: 'cover' })
+    setSheet(null)
+    setCropId(selected.id)
+  }
+
+  // How far the picture reaches past its box at a zoom, in page pixels, so a
+  // drag moves it exactly under the finger.
+  function cropOverflow(el, zoom) {
+    const n = natSizes.current[el.imageUrl]
+    const w = el.width, h = el.height
+    if (!n || !n.w || !n.h) return { ox: w * (zoom - 1) || w * 0.5, oy: h * (zoom - 1) || h * 0.5 }
+    const s = Math.max(w / n.w, h / n.h)
+    return { ox: n.w * s * zoom - w, oy: n.h * s * zoom - h }
+  }
+  const clampPct = v => Math.max(0, Math.min(100, Math.round(v * 10) / 10))
+  const clampZoom = z => Math.max(1, Math.min(4, Math.round(z * 100) / 100))
+  function setCropZoom(el, z) {
+    const zoom = clampZoom(z)
+    updateEl(el.id, { cropZoom: zoom > 1 ? zoom : undefined })
+  }
 
   // ── Undo / redo ──
   // Changes are recorded once they settle (so a drag is one step, not a hundred).
@@ -465,6 +502,18 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 
     const ep = ptrs.current.filter(p => p.elId === el.id)
 
+    if (cropId === el.id) {
+      // Crop mode: one finger slides the picture, two fingers zoom it.
+      gesture.current = ep.length >= 2
+        ? {
+          type: 'crop-zoom', elId: el.id,
+          startDist: Math.hypot(ep[ep.length - 1].startCX - ep[ep.length - 2].startCX, ep[ep.length - 1].startCY - ep[ep.length - 2].startCY),
+          startZoom: el.cropZoom || 1,
+        }
+        : { type: 'crop-pan', elId: el.id, pointerId: e.pointerId, startX: el.cropX ?? 50, startY: el.cropY ?? 50 }
+      return
+    }
+
     if (ep.length >= 2) {
       // Two fingers → switch to pinch/rotate
       const p1 = ep[ep.length - 2], p2 = ep[ep.length - 1]
@@ -491,6 +540,32 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 
     const g = gesture.current
     if (!g || g.elId !== el.id) return
+
+    if (g.type === 'crop-pan' && g.pointerId === e.pointerId) {
+      const p = ptrs.current.find(p => p.pointerId === e.pointerId)
+      if (!p) return
+      // The drag in the photo's own (unrotated) directions.
+      const sx = (e.clientX - p.startCX) / scale, sy = (e.clientY - p.startCY) / scale
+      const r = -(el.rotation || 0) * Math.PI / 180
+      const dx = sx * Math.cos(r) - sy * Math.sin(r)
+      const dy = sx * Math.sin(r) + sy * Math.cos(r)
+      const { ox, oy } = cropOverflow(el, el.cropZoom || 1)
+      queueUpdate({
+        id: el.id,
+        cropX: ox > 0.5 ? clampPct(g.startX - dx / ox * 100) : g.startX,
+        cropY: oy > 0.5 ? clampPct(g.startY - dy / oy * 100) : g.startY,
+      })
+      return
+    }
+    if (g.type === 'crop-zoom') {
+      const ep = ptrs.current.filter(p => p.elId === el.id)
+      if (ep.length < 2) return
+      const p1 = ep[ep.length - 2], p2 = ep[ep.length - 1]
+      const dist = Math.hypot(p2.curCX - p1.curCX, p2.curCY - p1.curCY)
+      const z = clampZoom(g.startZoom * (g.startDist > 0 ? dist / g.startDist : 1))
+      queueUpdate({ id: el.id, cropZoom: z > 1 ? z : undefined })
+      return
+    }
 
     if (g.type === 'drag' && g.pointerId === e.pointerId) {
       const p = ptrs.current.find(p => p.pointerId === e.pointerId)
@@ -568,6 +643,12 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 
     if (remaining.length === 0) {
       gesture.current = null
+    } else if (remaining.length === 1 && g?.type === 'crop-zoom') {
+      const p = remaining[0]
+      const cur = elements.find(x => x.id === el.id) || el
+      // Start the slide from where the finger is now, so the picture doesn't jump.
+      p.startCX = p.curCX; p.startCY = p.curCY
+      gesture.current = { type: 'crop-pan', elId: el.id, pointerId: p.pointerId, startX: cur.cropX ?? 50, startY: cur.cropY ?? 50 }
     } else if (remaining.length === 1 && g?.type === 'pinch') {
       // Back to single-finger after pinch
       const p = remaining[0]
@@ -611,6 +692,19 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
   const resG = useRef(null)
   const rafRef = useRef(null)
   const pendingUpdateRef = useRef(null)
+  // Apply one change per frame while a finger moves.
+  function queueUpdate(update) {
+    pendingUpdateRef.current = update
+    if (rafRef.current) return
+    rafRef.current = requestAnimationFrame(() => {
+      if (pendingUpdateRef.current) {
+        const { id, ...patch } = pendingUpdateRef.current
+        updateEl(id, patch)
+        pendingUpdateRef.current = null
+      }
+      rafRef.current = null
+    })
+  }
   const overlayOpenTimeRef = useRef(0)
   // Track saved state for dirty check
   const savedStateRef = useRef({
@@ -771,6 +865,10 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
               return (
                 <div
                   key={el.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${ELEMENT_NAMES[el.type] || 'Item'} ${index + 1}${isSelected ? ', selected' : ''}`}
+                  onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); if (el.type === 'text') { setSelectedId(el.id); openTextOverlay(el.id) } else if (el.type !== 'placeholder') setSelectedId(el.id) } }}
                   style={{
                     position: 'absolute',
                     left: el.x, top: el.y,
@@ -779,8 +877,10 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
                     transformOrigin: 'center center',
                     outline: isSelected ? `${2 / scale}px solid #D9B26A` : 'none',
                     outlineOffset: 3 / scale,
-                    zIndex: index + 1,
-                    cursor: el.type === 'placeholder' ? 'pointer' : 'grab',
+                    zIndex: cropping && el.id === cropId ? elements.length + 30 : index + 1,
+                    cursor: cropping && el.id === cropId ? 'move' : el.type === 'placeholder' ? 'pointer' : 'grab',
+                    pointerEvents: cropping && el.id !== cropId ? 'none' : undefined,
+                    opacity: cropping && el.id !== cropId ? 0.55 : undefined,
                     touchAction: 'none',
                     userSelect: 'none',
                   }}
@@ -788,6 +888,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
                   onPointerMove={e => elPointerMove(el, e)}
                   onPointerUp={e => elPointerUp(el, e)}
                   onPointerCancel={e => elPointerCancel(el, e)}
+                  onWheel={cropping && el.id === cropId ? (e => setCropZoom(el, (el.cropZoom || 1) * (e.deltaY < 0 ? 1.08 : 1 / 1.08))) : undefined}
                   onClick={e => e.stopPropagation()}
                 >
                   {/* Content */}
@@ -801,7 +902,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
                   )}
 
                   {/* Desktop corner resize handles (mouse only — touch uses pinch) */}
-                  {isSelected && el.type !== 'placeholder' && ['nw','ne','se','sw'].map(corner => (
+                  {isSelected && !cropping && el.type !== 'placeholder' && ['nw','ne','se','sw'].map(corner => (
                     <div key={corner}
                       style={{
                         position: 'absolute',
@@ -826,7 +927,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
             })}
 
             {/* Rotation handle */}
-            {hasTool && (() => {
+            {hasTool && !cropping && (() => {
               const { x, y } = rotPos(selected, handleSize)
               return (
                 <div
@@ -853,7 +954,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
             })()}
 
             {/* Delete button at rotated top-right corner */}
-            {hasTool && (() => {
+            {hasTool && !cropping && (() => {
               const { x, y } = deleteButtonPos(selected, deleteSize)
               return (
                 <button
@@ -881,11 +982,26 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 
       {/* ── Bottom dock ── */}
       <nav aria-label="Editing tools" className="relative z-30 shrink-0 border-t border-white/[.06] bg-night-900 pb-safe">
-        {hasTool ? (
+        {cropping ? (
+          <div className="mx-auto max-w-2xl px-4 pb-2 pt-2.5">
+            <p className="mb-1.5 text-xs text-paper-300/75">Drag the photo to move it in its frame. Pinch or use the slider to zoom.</p>
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <Slider label="Zoom" min={100} max={400} value={Math.round((selected.cropZoom || 1) * 100)}
+                  display={`${Math.round((selected.cropZoom || 1) * 100)}%`}
+                  onChange={v => setCropZoom(selected, v / 100)} />
+              </div>
+              <button type="button" className="btn btn-sm btn-ghost-dark shrink-0"
+                onClick={() => updateEl(selected.id, { cropX: undefined, cropY: undefined, cropZoom: undefined })}>Reset</button>
+              <button type="button" onClick={() => setCropId(null)} className="btn btn-sm btn-brass shrink-0">Done</button>
+            </div>
+          </div>
+        ) : hasTool ? (
           <div className="mx-auto flex max-w-2xl items-center gap-1 px-2 py-1.5">
             <div className="hide-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
               {isPhoto && (
                 <>
+                  <DockButton icon="crop" label="Crop" onClick={startCrop} />
                   <DockButton icon="frame" label="Frame" active={sheet === 'frame'} onClick={() => toggleSheet('frame')} />
                   <DockButton icon="calendar" label={captioning ? 'Reading…' : 'Date'} disabled={captioning} onClick={addPhotoCaption} />
                   <DockButton icon="filter" label="Filter" active={sheet === 'filter'} onClick={() => toggleSheet('filter')} />
@@ -1229,6 +1345,8 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
     </div>
   )
 }
+
+const ELEMENT_NAMES = { photo: 'Photo', text: 'Text', sticker: 'Sticker', emoji: 'Emoji', placeholder: 'Empty photo spot' }
 
 function DockButton({ icon, label, onClick, active, primary, tone, disabled }) {
   const color = tone === 'danger'
