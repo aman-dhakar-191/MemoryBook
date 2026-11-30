@@ -37,6 +37,8 @@ const PATHS = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   download: 'M12 3v12M7 10l5 5 5-5M4 19h16',
+  upload: 'M12 15V3M7 8l5-5 5 5M4 19h16',
+  shield: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z',
   play: 'M7 4l13 8-13 8z',
   pause: 'M7 4h4v16H7zM13 4h4v16h-4z',
   crop: 'M6 2v14a2 2 0 002 2h14M2 6h14a2 2 0 012 2v14',

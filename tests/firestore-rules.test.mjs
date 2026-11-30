@@ -189,6 +189,16 @@ await t('cannot overwrite a recorded photo', assertFails(setDoc(doc(bc, `albums/
 await t('contributor cannot delete a photo record', assertFails(deleteDoc(doc(bc, `albums/B/photos/${H2}`))))
 await t('owner deletes a photo record', assertSucceeds(deleteDoc(doc(owner, `albums/B/photos/${H2}`))))
 
+// Admin center access
+await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), 'admins/owner'), { note: 'admin' }) })
+await t('admin can check own admin entry', assertSucceeds(getDoc(doc(owner, 'admins/owner'))))
+await t('others can check their own (missing) entry', assertSucceeds(getDoc(doc(stranger, 'admins/stranger'))))
+await t("cannot read someone else's admin entry", assertFails(getDoc(doc(stranger, 'admins/owner'))))
+await t('signed-out cannot check', assertFails(getDoc(doc(anon, 'admins/owner'))))
+await t('cannot list admins', assertFails(getDocs(collection(owner, 'admins'))))
+await t('cannot make yourself admin', assertFails(setDoc(doc(stranger, 'admins/stranger'), { note: 'me' })))
+await t('admin cannot change entry', assertFails(setDoc(doc(owner, 'admins/owner'), { note: 'x' })))
+
 console.log(`\n${pass} passed, ${fail} failed`)
 await env.cleanup()
 process.exit(fail ? 1 : 0)

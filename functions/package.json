@@ -1,0 +1,15 @@
+{
+  "name": "memorybook-functions",
+  "private": true,
+  "description": "Admin center back end: lists and deletes cloud photos no album uses.",
+  "type": "module",
+  "main": "index.js",
+  "engines": { "node": "20" },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.1.0"
+  }
+}
