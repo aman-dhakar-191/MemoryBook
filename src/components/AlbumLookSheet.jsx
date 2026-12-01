@@ -14,7 +14,7 @@ export default function AlbumLookSheet({ album, onClose, onAlbumUpdate }) {
   const [error, setError] = useState(null)
 
   async function save(next) {
-    const theme = { cover, paper, texture, ...next }
+    const theme = { ...(album.theme || {}), cover, paper, texture, ...next }
     setError(null)
     try {
       await updateAlbum(album.id, { theme })

@@ -1,6 +1,6 @@
 import { findUploadedPhoto, rememberUploadedPhoto } from './firestore'
 
-export function uploadPhoto(file, onProgress, folder) {
+export function uploadPhoto(file, onProgress, folder, kind = 'image') {
   const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
   const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET
 
@@ -11,8 +11,8 @@ export function uploadPhoto(file, onProgress, folder) {
     if (folder) formData.append('folder', folder)
 
     const xhr = new XMLHttpRequest()
-    const timeoutId = setTimeout(() => xhr.abort(), 60000)
-    xhr.open('POST', `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`)
+    const timeoutId = setTimeout(() => xhr.abort(), kind === 'video' ? 180000 : 60000)
+    xhr.open('POST', `https://api.cloudinary.com/v1_1/${cloudName}/${kind}/upload`)
 
     xhr.upload.onprogress = e => {
       if (e.lengthComputable) onProgress?.((e.loaded / e.total) * 100)
@@ -42,6 +42,12 @@ export function uploadPhoto(file, onProgress, folder) {
     xhr.ontimeout = () => { clearTimeout(timeoutId); reject(new Error('Upload timed out — connection too slow')) }
     xhr.send(formData)
   })
+}
+
+// A song for an album's soundtrack. Cloudinary keeps sound as a "video", so
+// the photo cleanup (which only looks at pictures) never touches it.
+export function uploadAudio(file, albumId, onProgress) {
+  return uploadPhoto(file, onProgress, `memorybook-music/${albumId}`, 'video')
 }
 
 // Delete a previously uploaded photo using the token returned at upload time.

@@ -1,11 +1,15 @@
 import { photoFilter } from '../lib/look'
 import { Sticker } from '../lib/stickers'
 import { isRepoFrame, getRepoFrame, useRepoFrames, useFrameSvg } from '../lib/repoLooks'
+import NoteElement from './NoteElement'
+import MapElement from './MapElement'
 
 // Renders the content of one page element (photo, text, emoji, sticker) at its
 // own size. Shared by the book view and the editor so both look identical.
-export default function PageElement({ el, editing = false }) {
-  if (el.type === 'photo') return <Photo el={el} />
+export default function PageElement({ el, editing = false, interactive = false }) {
+  if (el.type === 'photo') return <><Photo el={el} /><TapeDecor tape={el.tape} w={el.width} h={el.height} /></>
+  if (el.type === 'note') return <NoteElement el={el} interactive={interactive} />
+  if (el.type === 'map') return <><MapElement el={el} /><TapeDecor tape={el.tape} w={el.width} h={el.height} /></>
   if (el.type === 'sticker') {
     return <div style={{ width: '100%', height: '100%', pointerEvents: 'none' }}><Sticker el={el} /></div>
   }
@@ -150,4 +154,47 @@ export function FrameDecor({ frame, w, h }) {
     )
   }
   return null
+}
+
+// Washi tape over any photo or map: a few strips with torn ends.
+// tape = { look: <TAPES id>, place: 'corners' | 'top' | 'sides' | 'one' }
+export const TAPES = [
+  { id: 'rose', label: 'Rose', bg: 'repeating-linear-gradient(45deg, rgba(240,160,185,.85) 0 6px, rgba(250,205,220,.85) 6px 12px)' },
+  { id: 'mint', label: 'Mint', bg: 'rgba(168,214,190,.82)' },
+  { id: 'kraft', label: 'Kraft', bg: 'linear-gradient(90deg, rgba(196,160,112,.9), rgba(214,182,136,.9))' },
+  { id: 'grid', label: 'Grid', bg: 'linear-gradient(rgba(255,255,255,.55) 1px, transparent 1px) 0 0 / 7px 7px, linear-gradient(90deg, rgba(255,255,255,.55) 1px, transparent 1px) 0 0 / 7px 7px, rgba(130,170,210,.8)' },
+  { id: 'dots', label: 'Dots', bg: 'radial-gradient(circle, rgba(255,255,255,.85) 1.4px, transparent 1.8px) 0 0 / 8px 8px, rgba(236,190,90,.85)' },
+  { id: 'night', label: 'Night', bg: 'radial-gradient(circle, rgba(255,240,180,.9) 1px, transparent 1.6px) 0 0 / 9px 9px, rgba(52,58,92,.88)' },
+  { id: 'clear', label: 'Clear', bg: 'rgba(255,255,255,.5)' },
+]
+export const TAPE_PLACES = [
+  { id: 'corners', label: 'Two corners' },
+  { id: 'top', label: 'Top' },
+  { id: 'sides', label: 'Both sides' },
+  { id: 'one', label: 'One corner' },
+]
+const TORN = 'polygon(3% 0, 97% 0, 100% 18%, 96% 36%, 100% 55%, 97% 76%, 100% 100%, 3% 100%, 0 82%, 4% 63%, 0 44%, 3% 24%, 0 6%)'
+
+export function TapeDecor({ tape, w, h }) {
+  if (!tape) return null
+  const look = TAPES.find(t => t.id === tape.look) || TAPES[0]
+  const m = Math.min(w, h)
+  const sw = Math.max(30, Math.min(130, m * 0.4))
+  const sh = Math.max(12, sw * 0.32)
+  const strip = (key, style) => (
+    <span key={key} aria-hidden="true" style={{
+      position: 'absolute', width: sw, height: sh, background: look.bg, clipPath: TORN, pointerEvents: 'none',
+      boxShadow: '0 1px 2px rgba(0,0,0,.12)', opacity: 0.95, ...style,
+    }} />
+  )
+  const place = tape.place || 'corners'
+  if (place === 'top') return strip('t', { left: w / 2 - sw / 2, top: -sh * 0.45, transform: 'rotate(-3deg)' })
+  if (place === 'sides') return <>{strip('l', { left: -sw * 0.35, top: h / 2 - sh / 2, transform: 'rotate(88deg)' })}{strip('r', { right: -sw * 0.35, top: h / 2 - sh / 2, transform: 'rotate(-86deg)' })}</>
+  if (place === 'one') return strip('o', { right: -sw * 0.3, top: sh * 0.1, transform: 'rotate(38deg)' })
+  return (
+    <>
+      {strip('a', { left: -sw * 0.3, top: sh * 0.1, transform: 'rotate(-38deg)' })}
+      {strip('b', { right: -sw * 0.3, bottom: sh * 0.1, transform: 'rotate(-38deg)' })}
+    </>
+  )
 }
