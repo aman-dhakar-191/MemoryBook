@@ -440,7 +440,8 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
     setSheet('note')
   }
   function addMusic() {
-    const el = { id: uuid(), ...newMusicCard() }
+    const albumSong = album.theme?.soundtrack
+    const el = { id: uuid(), ...newMusicCard(), title: (albumSong?.kind !== 'spotify' && albumSong?.title?.slice(0, 40)) || '' }
     setElements(prev => [...prev, el])
     setSelectedId(el.id)
     setSheet('music')
