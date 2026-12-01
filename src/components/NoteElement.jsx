@@ -115,7 +115,7 @@ function Hint({ color }) {
 
 function Inside({ el }) {
   const msg = el.message || ''
-  const size = Math.max(13, Math.min(24, Math.sqrt((el.width * el.height) / Math.max(20, msg.length || 20)) * 0.62))
+  const size = Math.max(13, Math.min(24, Math.sqrt((el.width * el.height) / Math.max(20, msg.length || 20)) * 0.8))
   return (
     <div style={{
       position: 'absolute', inset: 0, background: '#FFFCF4', borderRadius: 3, overflow: 'hidden', ...none,

@@ -41,7 +41,8 @@ export default function MapSheet({ el, onChange, onClose }) {
   }
 
   function pickPlace(p, withPin) {
-    lastPlace.current = p.name
+    // "Go" remembers the name, so the next tap on the map pins it with that name.
+    lastPlace.current = withPin ? '' : p.name
     const next = { center: { lat: p.lat, lng: p.lng }, zoom: p.zoom }
     if (withPin) next.pins = [...pins, { id: uuid(), lat: p.lat, lng: p.lng, label: p.name.slice(0, 40) }]
     onChange(next)

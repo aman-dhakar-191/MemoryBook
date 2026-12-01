@@ -6,6 +6,8 @@ import BookPage from '../components/BookPage'
 import PageEditor from '../pages/PageEditor'
 import { SoundtrackSheet, parseTrackLink } from '../components/Soundtrack'
 import { PAGE_W, PAGE_H } from '../lib/layouts'
+import HTMLFlipBook from 'react-pageflip'
+import { SoundtrackPlayer } from '../components/Soundtrack'
 
 const photo = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#f6a"/><stop offset="1" stop-color="#6af"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/><circle cx="300" cy="80" r="40" fill="#ffd"/></svg>')
 const page = {
@@ -24,6 +26,18 @@ const album = { id: 'demo', title: 'Demo album', theme: { cover: 'leather' } }
 function Demo() {
   const mode = new URLSearchParams(location.search).get('m') || 'book'
   const [a, setA] = useState(album)
+  if (mode === 'flip') {
+    const Pg = React.forwardRef(({ children }, ref) => <div ref={ref} style={{ background: '#fffdf8' }}>{children}</div>)
+    return (
+      <div style={{ background: '#2a211b', minHeight: '100vh', padding: 16 }}>
+        <SoundtrackPlayer album={{ id: 'demo', theme: { soundtrack: { kind: 'link', url: 'https://upload.wikimedia.org/wikipedia/commons/c/c8/Example.ogg', title: 'Example' } } }} />
+        <p id="flipinfo" style={{ color: '#eee' }}>page 0</p>
+        <HTMLFlipBook width={PAGE_W * 0.8} height={PAGE_H * 0.8} size="fixed" usePortrait showCover={false} onFlip={e => { document.getElementById('flipinfo').textContent = 'page ' + e.data }}>
+          {[page, sealed, page].map((pg, i) => <Pg key={i}><div style={{ transform: 'scale(.8)', transformOrigin: 'top left', width: PAGE_W, height: PAGE_H }}><BookPage page={pg} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} interactive /></div></Pg>)}
+        </HTMLFlipBook>
+      </div>
+    )
+  }
   if (mode === 'editor') return <PageEditor album={a} page={page} pageNumber={1} onSave={() => {}} onCancel={() => {}} />
   return (
     <div style={{ background: '#2a211b', minHeight: '100vh', padding: 16, display: 'flex', gap: 16, flexWrap: 'wrap' }}>

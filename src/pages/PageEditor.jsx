@@ -1695,7 +1695,7 @@ function MoreSheet({ meta, setMeta, onClose, onNote, onMap, onHand, onStraighten
           <input type="date" value={meta.date || ''} onChange={e => set({ date: e.target.value || null })} aria-label="Page date" className={field} />
           {meta.date && <button type="button" className="btn btn-md btn-ghost-dark" onClick={() => set({ date: null })}>Clear</button>}
         </div>
-        <p className="mt-1.5 text-2xs text-paper-300/55">On this day brings the page back on this date in later years. The Date button on a photo writes it too.</p>
+        <p className="mt-1.5 text-2xs text-paper-300/55">On this day brings the page back on this date in later years. A photo's Date button writes this date under the photo.</p>
 
         <p className={label}>Seal this page until</p>
         <div className="flex gap-2">
