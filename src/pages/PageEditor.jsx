@@ -14,6 +14,11 @@ import { readExif, formatTaken, placeName } from '../lib/exif'
 import { STICKER_DEFS, Sticker, stickerDef } from '../lib/stickers'
 import { useStickerPacks } from '../lib/stickerPacks'
 import { PAGE_W, PAGE_H, LAYOUTS, LayoutPreview } from '../lib/layouts'
+import NoteElement, { NOTE_STYLES, NOTE_COLORS, newNote } from '../components/NoteElement'
+import { newMap } from '../components/MapElement'
+import MapSheet from '../components/MapSheet'
+import { TAPES, TAPE_PLACES } from '../components/PageElement'
+import { parseDay, dayKey, daysSealed, formatDay } from '../lib/days'
 
 const EMOJI = [
   '😀','😂','🥹','😍','🥰','😎','🤩','🥳','😭','😱','😜','😘',
@@ -39,6 +44,9 @@ const TEXT_COLORS = ['#222222', '#4A3B30', '#8A3F22', '#C1964A', '#2F5D50', '#2B
 export default function PageEditor({ album, page, pageNumber, otherPages = [], onSave, onCancel }) {
   const [elements, setElements] = useState(page.elements || [])
   const [background, setBackground] = useState(page.background || '#fffdf8')
+  // Set by hand: the day the page is about, and a day it stays sealed until.
+  const [meta, setMeta] = useState(() => pageMeta(page))
+  const pageDayValue = meta.date
   const [selectedId, setSelectedId] = useState(null)
   const [textOverlayId, setTextOverlayId] = useState(null)
   const [uploading, setUploading] = useState(false)
@@ -312,7 +320,9 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
     try {
       let meta = photo.taken || photo.lat != null ? { taken: photo.taken, lat: photo.lat, lng: photo.lng } : null
       if (!meta) meta = await readExif(photo.imageUrl)
-      if (!meta) { setNotice("This photo has no date or place saved in it."); return }
+      // Phones usually strip the date from photos, so the page's own date stands in.
+      if (!meta && pageDayValue) meta = { taken: `${pageDayValue}T12:00:00` }
+      if (!meta) { setNotice("This photo has no date saved in it (phones often remove it). Set the page's date under More, then tap Date again."); return }
       const date = meta.taken ? formatTaken(meta.taken) : null
       const place = meta.lat != null ? await placeName(meta.lat, meta.lng) : null
       const text = [date, place].filter(Boolean).join(' · ')
@@ -421,6 +431,32 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
     setTextOverlayId(id)
   }
 
+  function addNote() {
+    const el = { id: uuid(), ...newNote() }
+    setElements(prev => [...prev, el])
+    setSelectedId(el.id)
+    setSheet('note')
+  }
+  function addMap() {
+    const el = { id: uuid(), ...newMap() }
+    setElements(prev => [...prev, el])
+    setSelectedId(el.id)
+    setSheet('map')
+  }
+  // A small, different tilt and nudge for every photo and sticker, as if each
+  // was stuck down by hand.
+  function handPlace() {
+    setElements(prev => prev.map(e => {
+      if (e.type === 'placeholder' || e.type === 'text') return e
+      const tilt = Math.round((Math.random() * 8 - 4) * 10) / 10
+      const nx = Math.round(Math.random() * 10 - 5), ny = Math.round(Math.random() * 10 - 5)
+      return { ...e, rotation: tilt, x: Math.max(-e.width / 3, Math.min(PAGE_W - e.width * 2 / 3, e.x + nx)), y: Math.max(-e.height / 3, Math.min(PAGE_H - e.height * 2 / 3, e.y + ny)) }
+    }))
+  }
+  function straighten() {
+    setElements(prev => prev.map(e => (e.rotation ? { ...e, rotation: 0 } : e)))
+  }
+
   function addText() {
     const id = uuid()
     const el = { id, type: 'text', content: '', fontSize: 18, color: '#333333', fontFamily: 'Inter', x: 60, y: 60, width: 240, height: 80, rotation: 0 }
@@ -441,7 +477,8 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
   function isDirty() {
     return (
       JSON.stringify(saveableElements()) !== savedStateRef.current.elements ||
-      background !== savedStateRef.current.background
+      background !== savedStateRef.current.background ||
+      JSON.stringify(meta) !== savedStateRef.current.meta
     )
   }
 
@@ -477,8 +514,8 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
     setSaving(true); setSaveError(null); setTextOverlayId(null)
     try {
       const els = saveableElements()
-      await updatePage(album.id, page.id, { elements: els, background })
-      savedStateRef.current = { elements: JSON.stringify(els), background }
+      await updatePage(album.id, page.id, { elements: els, background, ...meta })
+      savedStateRef.current = { elements: JSON.stringify(els), background, meta: JSON.stringify(meta) }
       onSave()
     } catch (err) {
       setSaveError(`Save failed: ${err.message}`)
@@ -500,8 +537,8 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
     setSaving(true); setTextOverlayId(null)
     try {
       const els = saveableElements()
-      await updatePage(album.id, page.id, { elements: els, background })
-      savedStateRef.current = { elements: JSON.stringify(els), background }
+      await updatePage(album.id, page.id, { elements: els, background, ...meta })
+      savedStateRef.current = { elements: JSON.stringify(els), background, meta: JSON.stringify(meta) }
       onSave()
     } catch (err) {
       setSaveError(`Save failed: ${err.message}`)
@@ -666,6 +703,8 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
         } else if (el.type === 'text') {
           setSelectedId(el.id)
           openTextOverlay(el.id)
+        } else if ((el.type === 'note' || el.type === 'map') && selectedId === el.id) {
+          setSheet(el.type)
         } else {
           setSelectedId(el.id)
         }
@@ -744,6 +783,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
   const savedStateRef = useRef({
     elements: JSON.stringify((page.elements || []).filter(e => e.type !== 'placeholder')),
     background: page.background || '#fffdf8',
+    meta: JSON.stringify(pageMeta(page)),
   })
 
   function resDown(el, corner, e) {
@@ -846,6 +886,13 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
           <button type="button" onClick={() => setNotice(null)} className="icon-btn h-8 w-8 text-paper-300 hover:bg-white/5" aria-label="Dismiss">
             <Icon name="close" size={16} />
           </button>
+        </div>
+      )}
+      {meta.sealedUntil && daysSealed(meta) > 0 && (
+        <div role="status" className="flex shrink-0 items-center gap-2.5 border-b border-white/[.06] bg-brass-400/10 px-4 py-2 text-xs text-brass-200">
+          <Icon name="mail" size={16} className="shrink-0" />
+          <span className="min-w-0 flex-1">Sealed until {formatDay(meta.sealedUntil)}. Everyone sees an envelope on this page until then.</span>
+          <button type="button" className="btn btn-sm btn-ghost-dark h-7 px-2" onClick={() => setSheet('more')}>Change</button>
         </div>
       )}
       {saveError && (
@@ -1036,12 +1083,22 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
                 <>
                   <DockButton icon="crop" label="Crop" onClick={startCrop} />
                   <DockButton icon="frame" label="Frame" active={sheet === 'frame'} onClick={() => toggleSheet('frame')} />
+                  <DockButton icon="tape" label="Tape" active={sheet === 'tape'} onClick={() => toggleSheet('tape')} />
                   <DockButton icon="calendar" label={captioning ? 'Reading…' : 'Date'} disabled={captioning} onClick={addPhotoCaption} />
                   <DockButton icon="filter" label="Filter" active={sheet === 'filter'} onClick={() => toggleSheet('filter')} />
                 </>
               )}
               {selected.type === 'text' && (
                 <DockButton icon="type" label="Edit text" onClick={() => openTextOverlay(selected.id)} />
+              )}
+              {selected.type === 'note' && (
+                <DockButton icon="mail" label="Edit note" active={sheet === 'note'} onClick={() => toggleSheet('note')} />
+              )}
+              {selected.type === 'map' && (
+                <>
+                  <DockButton icon="pin" label="Edit map" active={sheet === 'map'} onClick={() => toggleSheet('map')} />
+                  <DockButton icon="tape" label="Tape" active={sheet === 'tape'} onClick={() => toggleSheet('tape')} />
+                </>
               )}
               {selected.type === 'sticker' && stickerDef(selected.sticker)?.editable && (
                 <DockButton icon="type" label="Edit words" active={sheet === 'stickertext'} onClick={() => toggleSheet('stickertext')} />
@@ -1052,13 +1109,14 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
             <button type="button" onClick={deselect} className="btn btn-sm btn-outline-dark ml-1 shrink-0">Done</button>
           </div>
         ) : (
-          <div className="mx-auto flex max-w-2xl items-center justify-around gap-1 px-2 py-1.5">
+          <div className="hide-scrollbar mx-auto flex max-w-2xl items-center justify-between gap-0.5 overflow-x-auto px-2 py-1.5">
             <DockButton icon="images" label="Photos" primary disabled={uploading}
               active={sheet === 'photos'} onClick={() => (unused.length || looseShown.length ? toggleSheet('photos') : open())} />
             <DockButton icon="type" label="Text" onClick={addText} />
             <DockButton icon="smile" label="Stickers" active={sheet === 'stickers'} onClick={() => toggleSheet('stickers')} />
             <DockButton icon="layout" label="Layout" active={sheet === 'layouts'} onClick={() => toggleSheet('layouts')} />
             <DockButton icon="palette" label="Paper" active={sheet === 'bg'} onClick={() => toggleSheet('bg')} />
+            <DockButton icon="sparkle" label="More" active={sheet === 'more'} onClick={() => toggleSheet('more')} />
           </div>
         )}
       </nav>
@@ -1216,6 +1274,51 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
                 </button>
               )
             })}
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'more' && (
+        <MoreSheet meta={meta} setMeta={setMeta} onClose={closeSheets}
+          onNote={() => addNote()} onMap={() => addMap()}
+          onHand={handPlace} onStraighten={straighten} />
+      )}
+
+      {sheet === 'note' && selected?.type === 'note' && (
+        <NoteSheet el={selected} onChange={patch => updateEl(selected.id, patch)} onClose={closeSheets} />
+      )}
+
+      {sheet === 'map' && selected?.type === 'map' && (
+        <MapSheet el={selected} onChange={patch => updateEl(selected.id, patch)} onClose={closeSheets} />
+      )}
+
+      {sheet === 'tape' && (isPhoto || selected?.type === 'map') && (
+        <Sheet title="Washi tape" onClose={closeSheets} clearScrim>
+          <div className="px-4 pb-4">
+            <div className="hide-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+              <button type="button" onClick={() => updateEl(selected.id, { tape: undefined })} aria-pressed={!selected.tape}
+                className={`flex h-14 w-16 shrink-0 items-center justify-center rounded-xl text-2xs ${!selected.tape ? 'bg-brass-400/15 text-brass-200 ring-1 ring-brass-400/50' : 'bg-white/[.04] text-paper-300/80'}`}>No tape</button>
+              {TAPES.map(t => {
+                const on = selected.tape?.look === t.id
+                return (
+                  <button key={t.id} type="button" aria-label={`${t.label} tape`} aria-pressed={on}
+                    onClick={() => updateEl(selected.id, { tape: { place: selected.tape?.place || 'corners', look: t.id } })}
+                    className={`flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl ${on ? 'bg-brass-400/15 ring-1 ring-brass-400/50' : 'bg-paper-100/95'}`}>
+                    <span className="block h-4 w-11" style={{ background: t.bg, clipPath: 'polygon(3% 0, 97% 0, 100% 30%, 96% 60%, 100% 100%, 3% 100%, 0 70%, 4% 40%)' }} />
+                    <span className={`text-2xs leading-none ${on ? 'text-brass-200' : 'text-ink-700'}`}>{t.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {selected.tape && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {TAPE_PLACES.map(pl => (
+                  <button key={pl.id} type="button" className="chip" aria-pressed={(selected.tape.place || 'corners') === pl.id}
+                    onClick={() => updateEl(selected.id, { tape: { ...selected.tape, place: pl.id } })}>{pl.label}</button>
+                ))}
+              </div>
+            )}
+            <p className="mt-3 text-xs text-paper-300/60">For torn edges, pick Torn paper under Frame.</p>
           </div>
         </Sheet>
       )}
@@ -1407,7 +1510,16 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
   )
 }
 
-const ELEMENT_NAMES = { photo: 'Photo', text: 'Text', sticker: 'Sticker', emoji: 'Emoji', placeholder: 'Empty photo spot' }
+const ELEMENT_NAMES = { photo: 'Photo', text: 'Text', sticker: 'Sticker', emoji: 'Emoji', note: 'Hidden note', map: 'Map', placeholder: 'Empty photo spot' }
+
+// The page fields set by hand, as saved (null when not set, so a cleared one is removed).
+function pageMeta(page) {
+  return {
+    date: parseDay(page.date) ? page.date : null,
+    sealedUntil: parseDay(page.sealedUntil) ? page.sealedUntil : null,
+    sealNote: page.sealNote || null,
+  }
+}
 
 const photoSlotCount = l => l.slots.filter(s => s.kind !== 'text').length
 
@@ -1550,4 +1662,85 @@ function isLightColor(hex) {
   const n = parseInt(m[1], 16)
   const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255
   return (0.299 * r + 0.587 * g + 0.114 * b) > 190
+}
+
+// Things that don't fit the main dock: hidden notes, maps, the page's date,
+// sealing a page until a day, and the hand-placed look.
+function MoreSheet({ meta, setMeta, onClose, onNote, onMap, onHand, onStraighten }) {
+  const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return dayKey({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() }) })()
+  const set = patch => setMeta(m => ({ ...m, ...patch }))
+  const field = 'h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-night-950/60 px-3 text-paper-50 [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-brass-400/40'
+  const label = 'mb-1.5 mt-5 text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/55'
+  return (
+    <Sheet title="More" onClose={onClose}>
+      <div className="max-h-[64vh] overflow-y-auto px-4 pb-4">
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            { icon: 'mail', label: 'Hidden note', fn: onNote },
+            { icon: 'pin', label: 'Map', fn: onMap },
+            { icon: 'sparkle', label: 'Hand-placed', fn: onHand },
+            { icon: 'rotate', label: 'Straighten', fn: onStraighten },
+          ].map(a => (
+            <button key={a.label} type="button" onClick={a.fn}
+              className="flex flex-col items-center gap-2 rounded-2xl bg-white/[.04] py-4 text-paper-100 hover:bg-white/[.08] active:scale-95 motion-reduce:active:scale-100">
+              <Icon name={a.icon} size={22} />
+              <span className="text-center text-2xs leading-tight text-paper-300/80">{a.label}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-2xs text-paper-300/55">Hand-placed gives every photo and sticker a slight, random tilt. Tap it again for a new one.</p>
+
+        <p className={label}>The day this page is about</p>
+        <div className="flex gap-2">
+          <input type="date" value={meta.date || ''} onChange={e => set({ date: e.target.value || null })} aria-label="Page date" className={field} />
+          {meta.date && <button type="button" className="btn btn-md btn-ghost-dark" onClick={() => set({ date: null })}>Clear</button>}
+        </div>
+        <p className="mt-1.5 text-2xs text-paper-300/55">On this day brings the page back on this date in later years. The Date button on a photo writes it too.</p>
+
+        <p className={label}>Seal this page until</p>
+        <div className="flex gap-2">
+          <input type="date" min={tomorrow} value={meta.sealedUntil || ''} onChange={e => set({ sealedUntil: e.target.value || null })} aria-label="Sealed until" className={field} />
+          {meta.sealedUntil && <button type="button" className="btn btn-md btn-ghost-dark" onClick={() => set({ sealedUntil: null, sealNote: null })}>Unseal</button>}
+        </div>
+        {meta.sealedUntil && (
+          <input value={meta.sealNote || ''} maxLength={60} onChange={e => set({ sealNote: e.target.value || null })}
+            placeholder="Words on the envelope, like “For our anniversary”" aria-label="Words on the envelope" className={`${field} mt-2 w-full`} />
+        )}
+        <p className="mt-1.5 text-2xs text-paper-300/55">Until that day the page shows a sealed envelope and a countdown. It's a surprise, not a lock: anyone who can edit the album can still open it here.</p>
+        <p className="mt-4 text-2xs text-paper-300/55">Dates save when you save the page.</p>
+      </div>
+    </Sheet>
+  )
+}
+
+function NoteSheet({ el, onChange, onClose }) {
+  const [peek, setPeek] = useState(false)
+  const field = 'w-full rounded-xl border border-white/15 bg-night-950/60 px-3 text-paper-50 focus:outline-none focus:ring-2 focus:ring-brass-400/40'
+  return (
+    <Sheet title="Hidden note" subtitle="Readers tap it in the book to open it." onClose={onClose} clearScrim>
+      <div className="max-h-[62vh] overflow-y-auto px-4 pb-4">
+        <label className="mb-1 block text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/55" htmlFor="note-front">On the outside</label>
+        <input id="note-front" value={el.front || ''} maxLength={30} onChange={e => onChange({ front: e.target.value })} placeholder="Open me" className={`${field} h-11`} />
+        <label className="mb-1 mt-3 block text-2xs font-semibold uppercase tracking-[.14em] text-paper-300/55" htmlFor="note-msg">Inside</label>
+        <textarea id="note-msg" value={el.message || ''} maxLength={400} rows={3} onChange={e => onChange({ message: e.target.value })} placeholder="The secret message…" className={`${field} py-2`} />
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {NOTE_STYLES.map(st => (
+            <button key={st.id} type="button" className="chip" aria-pressed={(el.style || 'envelope') === st.id} onClick={() => onChange({ style: st.id })}>{st.label}</button>
+          ))}
+        </div>
+        <div className="mt-3 flex gap-2.5">
+          {NOTE_COLORS.map(c => (
+            <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={el.color === c} onClick={() => onChange({ color: c })}
+              className={`h-8 w-8 rounded-full ring-offset-2 ring-offset-night-800 ${el.color === c ? 'ring-2 ring-brass-400' : 'ring-1 ring-white/20'}`} style={{ background: c }} />
+          ))}
+        </div>
+        <div className="mt-4 flex items-center gap-4">
+          <div className="shrink-0" style={{ width: 150, height: 150 * el.height / el.width }}>
+            <NoteElement el={{ ...el, width: 150, height: 150 * el.height / el.width }} forceOpen={peek} />
+          </div>
+          <button type="button" className="btn btn-sm btn-outline-dark" onClick={() => setPeek(v => !v)}>{peek ? 'Show outside' : 'Show inside'}</button>
+        </div>
+      </div>
+    </Sheet>
+  )
 }

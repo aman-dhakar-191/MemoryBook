@@ -47,6 +47,11 @@ const PATHS = {
   pin: 'M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z',
   music: 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z',
   hash: 'M5 9h14M5 15h14M10 3L8 21M16 3l-2 18',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z',
+  tape: 'M4 9l12-5 4 7-12 5zM6.5 8l1.5 3M9.5 6.8l1.5 3M12.5 5.6l1.5 3',
+  volume: 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12',
+  mute: 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6',
 }
 
 export default function Icon({ name, size = 20, strokeWidth = 1.75, className = '', ...rest }) {

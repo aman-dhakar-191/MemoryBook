@@ -11,6 +11,7 @@ import { paperCss, coverStyle, defaultPaper } from '../lib/look'
 import AutoArrange from '../components/AutoArrange'
 import ShareSheet from '../components/ShareSheet'
 import AlbumLookSheet from '../components/AlbumLookSheet'
+import { SoundtrackPlayer, SoundtrackSheet } from '../components/Soundtrack'
 import PagesSheet from '../components/PagesSheet'
 import PrintBook from '../components/PrintBook'
 import Slideshow from '../components/Slideshow'
@@ -76,6 +77,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
   const [shareOpen, setShareOpen] = useState(false)
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [lookOpen, setLookOpen] = useState(false)
+  const [musicOpen, setMusicOpen] = useState(false)
   const [pagesOpen, setPagesOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
   const [showOpen, setShowOpen] = useState(false)
@@ -357,6 +359,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
               {role === 'contributor' && ' · You can add pages'}
             </p>
           </div>
+          <SoundtrackPlayer album={album} />
           {addOk && (
           <div className="relative">
             <button type="button" onClick={() => setAddOpen(v => !v)} className="btn btn-sm btn-brass px-3.5" aria-label="Add pages" aria-haspopup="menu" aria-expanded={addOpen}>
@@ -425,6 +428,9 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
                   )}
                   {editAll && (
                     <MenuItem icon="palette" onClick={() => { setMenuOpen(false); setLookOpen(true) }}>Album look</MenuItem>
+                  )}
+                  {editAll && (
+                    <MenuItem icon="music" onClick={() => { setMenuOpen(false); setMusicOpen(true) }}>Music and date</MenuItem>
                   )}
                   {editAll && pages.length > 0 && (
                     <MenuItem icon="layers" onClick={() => { setMenuOpen(false); setPagesOpen(true) }}>Move, copy or delete pages</MenuItem>
@@ -560,7 +566,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
                 pages.map((page, i) => (
                   <FlipPage key={page.id} w={pageW} h={pageH} style={{ background: paperCss(page.background), position: 'relative' }}>
                     <div style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${k})`, transformOrigin: 'top left' }}>
-                      <BookPage page={page} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} />
+                      <BookPage page={page} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} interactive />
                     </div>
                     {spread ? (
                       // soft gutter shading where the spread folds into the spine
@@ -681,6 +687,10 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
 
       {lookOpen && (
         <AlbumLookSheet album={album} onClose={() => setLookOpen(false)} onAlbumUpdate={onAlbumUpdate} />
+      )}
+
+      {musicOpen && (
+        <SoundtrackSheet album={album} onClose={() => setMusicOpen(false)} onAlbumUpdate={onAlbumUpdate} />
       )}
 
       {pagesOpen && (
