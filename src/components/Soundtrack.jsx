@@ -4,6 +4,7 @@ import Icon from '../ui/Icon'
 import { updateAlbum } from '../firebase/firestore'
 import { uploadAudio } from '../firebase/storage'
 import { parseDay, formatDayMonth } from '../lib/days'
+import { useMusic, setAlbumTrack, toggle, stop } from '../lib/musicPlayer'
 
 // An album's soundtrack, kept in album.theme.soundtrack:
 //   { kind: 'file' | 'link', url, title }    a song file (uploaded, or a direct link)
@@ -29,95 +30,30 @@ export function parseTrackLink(text) {
   return { kind: 'link', url: u.toString(), title: decodeURIComponent(u.pathname.split('/').pop() || '').replace(/\.[a-z0-9]+$/i, '') }
 }
 
-const muteKey = id => `mb-music-muted-${id}`
-function readMuted(id) { try { return localStorage.getItem(muteKey(id)) === '1' } catch { return false } }
-function saveMuted(id, v) { try { localStorage.setItem(muteKey(id), v ? '1' : '0') } catch { /* private mode */ } }
-
 /**
- * The player: a small header button to mute or play, plus the hidden audio
- * (or a small YouTube player in the corner while it plays).
+ * The header button that mutes or plays the album's music. The sound itself
+ * comes from the shared player (lib/musicPlayer), which music cards use too.
+ * The music starts at the reader's first tap (browsers block sound before
+ * one) unless this reader muted it; BookView tells the player which pages are open.
  */
 export function SoundtrackPlayer({ album }) {
   const track = album.theme?.soundtrack
-  const [muted, setMuted] = useState(() => readMuted(album.id))
-  const [started, setStarted] = useState(false) // the reader has tapped once
-  const [failed, setFailed] = useState(false)
-  const audioRef = useRef(null)
-  const ytRef = useRef(null)
-  const ytReady = useRef(false)
-  const key = track ? `${track.kind}:${track.id || track.url}` : ''
+  const music = useMusic()
+  const usable = track && track.kind !== 'spotify'
 
-  useEffect(() => { setFailed(false); ytReady.current = false }, [key])
-
-  // Sound may only start after a tap or key press on the page.
-  useEffect(() => {
-    if (!track || started) return
-    const go = () => setStarted(true)
-    window.addEventListener('pointerdown', go, { once: true, capture: true })
-    window.addEventListener('keydown', go, { once: true, capture: true })
-    return () => {
-      window.removeEventListener('pointerdown', go, { capture: true })
-      window.removeEventListener('keydown', go, { capture: true })
-    }
-  }, [track, started])
-
-  const playing = !!track && started && !muted && !failed
-  const playingRef = useRef(playing)
-  playingRef.current = playing
-
-  useEffect(() => {
-    const a = audioRef.current
-    if (!a) return
-    a.volume = 0.35
-    if (playing) a.play().catch(() => {})
-    else a.pause()
-  }, [playing, key])
-
-  function yt(func, args = []) {
-    ytRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com')
-  }
-  useEffect(() => {
-    if (track?.kind !== 'youtube' || !ytReady.current) return
-    if (playing) { yt('setVolume', [35]); yt('playVideo') } else yt('pauseVideo')
-  }, [playing, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setAlbumTrack(album.id, usable ? track : null) }, [album.id, usable, track?.kind, track?.id, track?.url]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stop when the book closes.
-  useEffect(() => () => { audioRef.current?.pause() }, [])
+  useEffect(() => () => stop(), [])
 
-  if (!track || track.kind === 'spotify') return null
-
-  function toggle() {
-    const next = !muted
-    setMuted(next)
-    saveMuted(album.id, next)
-    setStarted(true)
-  }
-
+  if (!usable) return null
+  const playing = music.key === 'album' && music.playing
+  const failed = music.failed === 'album'
   const label = failed ? "The album's music couldn't play" : playing ? 'Mute the music' : 'Play the music'
   return (
-    <>
-      <button type="button" onClick={toggle} className="icon-btn btn-ghost-dark" aria-label={label} title={track.title || label} aria-pressed={playing}>
-        <Icon name={playing ? 'volume' : 'mute'} size={20} className={playing ? 'text-brass-200' : failed ? 'text-danger-400' : ''} />
-      </button>
-      {track.kind !== 'youtube' && (
-        <audio ref={audioRef} src={track.url} loop preload="none" onError={() => setFailed(true)} />
-      )}
-      {track.kind === 'youtube' && started && (
-        <iframe
-          ref={ytRef}
-          title="Album music"
-          src={`https://www.youtube-nocookie.com/embed/${track.id}?enablejsapi=1&loop=1&playlist=${track.id}&controls=0&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`}
-          allow="autoplay; encrypted-media"
-          onLoad={() => {
-            ytReady.current = true
-            // Ask the player to report back, then start it.
-            ytRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), 'https://www.youtube-nocookie.com')
-            setTimeout(() => { if (playingRef.current) { yt('setVolume', [35]); yt('playVideo') } }, 400)
-          }}
-          className={`fixed bottom-[88px] left-3 z-40 aspect-video w-28 rounded-lg border-0 shadow-float transition-opacity ${playing ? 'opacity-90' : 'pointer-events-none opacity-0'}`}
-        />
-      )}
-    </>
+    <button type="button" onClick={() => toggle('album', track)} className="icon-btn btn-ghost-dark" aria-label={label} title={track.title || label} aria-pressed={playing}>
+      <Icon name={playing ? 'volume' : 'mute'} size={20} className={playing ? 'text-brass-200' : failed ? 'text-danger-400' : ''} />
+    </button>
   )
 }
 

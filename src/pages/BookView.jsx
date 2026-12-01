@@ -12,6 +12,8 @@ import AutoArrange from '../components/AutoArrange'
 import ShareSheet from '../components/ShareSheet'
 import AlbumLookSheet from '../components/AlbumLookSheet'
 import { SoundtrackPlayer, SoundtrackSheet } from '../components/Soundtrack'
+import { openPage } from '../lib/musicPlayer'
+import { daysSealed } from '../lib/days'
 import PagesSheet from '../components/PagesSheet'
 import PrintBook from '../components/PrintBook'
 import Slideshow from '../components/Slideshow'
@@ -307,6 +309,20 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
   const currentPageObj = currentFlipPage > 0 && currentFlipPage <= pages.length
     ? pages[currentFlipPage - 1]
     : null
+
+  // Tell the music player which pages are open, so a music card's song plays
+  // while its page is open.
+  const bookSpread = fitBook(stage.w, stage.h).spread
+  const openIds = (() => {
+    if (editingPage || currentFlipPage < 1 || currentFlipPage > pages.length) return []
+    const idx = [currentFlipPage]
+    if (bookSpread) idx.push(currentFlipPage % 2 === 1 ? currentFlipPage + 1 : currentFlipPage - 1)
+    return idx.filter(i => i >= 1 && i <= pages.length).sort((a, b) => a - b).map(i => pages[i - 1])
+  })()
+  const openKey = openIds.map(p => `${p.id}:${(p.elements || []).filter(e => e.type === 'music').map(e => `${e.id}=${e.song?.id || e.song?.url || ''}`).join(',')}`).join('|')
+  useEffect(() => {
+    openPage(openIds.filter(p => !daysSealed(p)).flatMap(p => (p.elements || []).filter(e => e.type === 'music').map(e => ({ id: e.id, song: e.song || null }))))
+  }, [openKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (editingPage) {
     const idx = pages.findIndex(p => p.id === editingPage.id)
