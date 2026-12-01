@@ -1,5 +1,5 @@
 // Temporary harness for checking music cards on a preview. Not shipped.
-import React, { useState } from 'react'
+import React, { useRef } from 'react'
 import ReactDOM from 'react-dom/client'
 import '../index.css'
 import BookPage from '../components/BookPage'
@@ -39,6 +39,7 @@ function State() {
 function Demo() {
   const mode = new URLSearchParams(location.search).get('m') || 'book'
   const k = 0.8
+  const book = useRef(null)
   if (mode === 'editor') return <PageEditor album={album} page={{ ...pages[1], elements: [...pages[1].elements, { id: 'ph', type: 'photo', imageUrl: photo, frame: 'none', x: 30, y: 470, width: 120, height: 90, rotation: 0 }] }} pageNumber={2} onSave={() => {}} onCancel={() => {}} />
   const Pg = React.forwardRef(({ children }, ref) => <div ref={ref} style={{ background: '#fffdf8' }}>{children}</div>)
   const show = i => openPage(i >= 0 && i < pages.length ? pages[i].elements.map(e => ({ id: e.id, song: e.song })) : [])
@@ -47,7 +48,9 @@ function Demo() {
       <SoundtrackPlayer album={album} />
       <State />
       <p id="flipinfo" style={{ color: '#eee' }}>page 0</p>
-      <HTMLFlipBook width={PAGE_W * k} height={PAGE_H * k} size="fixed" usePortrait showCover={false}
+      <button type="button" style={{ color: '#fff', border: '1px solid #fff', padding: '4px 10px' }} onClick={() => book.current?.pageFlip()?.flipNext()}>Next page</button>
+      <button type="button" style={{ color: '#fff', border: '1px solid #fff', padding: '4px 10px', marginLeft: 8 }} onClick={() => book.current?.pageFlip()?.flipPrev()}>Previous page</button>
+      <HTMLFlipBook ref={book} width={PAGE_W * k} height={PAGE_H * k} size="fixed" usePortrait showCover={false}
         onInit={() => show(0)}
         onFlip={e => { document.getElementById('flipinfo').textContent = 'page ' + e.data; show(e.data) }}>
         {pages.map((pg, i) => <Pg key={i}><div style={{ transform: `scale(${k})`, transformOrigin: 'top left', width: PAGE_W, height: PAGE_H }}><BookPage page={pg} pageNumber={i + 1} canvasW={PAGE_W} canvasH={PAGE_H} interactive /></div></Pg>)}
