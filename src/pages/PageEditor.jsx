@@ -17,6 +17,8 @@ import { PAGE_W, PAGE_H, LAYOUTS, LayoutPreview } from '../lib/layouts'
 import NoteElement, { NOTE_STYLES, NOTE_COLORS, newNote } from '../components/NoteElement'
 import { newMap } from '../components/MapElement'
 import MapSheet from '../components/MapSheet'
+import MusicSheet from '../components/MusicSheet'
+import { newMusicCard } from '../components/MusicCard'
 import { TAPES, TAPE_PLACES } from '../components/PageElement'
 import { parseDay, dayKey, daysSealed, formatDay } from '../lib/days'
 
@@ -437,6 +439,13 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
     setSelectedId(el.id)
     setSheet('note')
   }
+  function addMusic() {
+    const albumSong = album.theme?.soundtrack
+    const el = { id: uuid(), ...newMusicCard(), title: (albumSong?.kind !== 'spotify' && albumSong?.title?.slice(0, 40)) || '' }
+    setElements(prev => [...prev, el])
+    setSelectedId(el.id)
+    setSheet('music')
+  }
   function addMap() {
     const el = { id: uuid(), ...newMap() }
     setElements(prev => [...prev, el])
@@ -703,7 +712,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
         } else if (el.type === 'text') {
           setSelectedId(el.id)
           openTextOverlay(el.id)
-        } else if ((el.type === 'note' || el.type === 'map') && selectedId === el.id) {
+        } else if ((el.type === 'note' || el.type === 'map' || el.type === 'music') && selectedId === el.id) {
           setSheet(el.type)
         } else {
           setSelectedId(el.id)
@@ -1094,6 +1103,9 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
               {selected.type === 'note' && (
                 <DockButton icon="mail" label="Edit note" active={sheet === 'note'} onClick={() => toggleSheet('note')} />
               )}
+              {selected.type === 'music' && (
+                <DockButton icon="music" label="Edit card" active={sheet === 'music'} onClick={() => toggleSheet('music')} />
+              )}
               {selected.type === 'map' && (
                 <>
                   <DockButton icon="pin" label="Edit map" active={sheet === 'map'} onClick={() => toggleSheet('map')} />
@@ -1280,12 +1292,17 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
 
       {sheet === 'more' && (
         <MoreSheet meta={meta} setMeta={setMeta} onClose={closeSheets}
-          onNote={() => addNote()} onMap={() => addMap()}
+          onNote={() => addNote()} onMap={() => addMap()} onMusic={() => addMusic()}
           onHand={handPlace} onStraighten={straighten} />
       )}
 
       {sheet === 'note' && selected?.type === 'note' && (
         <NoteSheet el={selected} onChange={patch => updateEl(selected.id, patch)} onClose={closeSheets} />
+      )}
+
+      {sheet === 'music' && selected?.type === 'music' && (
+        <MusicSheet el={selected} album={album} onChange={patch => updateEl(selected.id, patch)} onClose={closeSheets}
+          photos={[...new Set(elements.filter(e => e.type === 'photo' && e.imageUrl).map(e => e.imageUrl))]} />
       )}
 
       {sheet === 'map' && selected?.type === 'map' && (
@@ -1510,7 +1527,7 @@ export default function PageEditor({ album, page, pageNumber, otherPages = [], o
   )
 }
 
-const ELEMENT_NAMES = { photo: 'Photo', text: 'Text', sticker: 'Sticker', emoji: 'Emoji', note: 'Hidden note', map: 'Map', placeholder: 'Empty photo spot' }
+const ELEMENT_NAMES = { photo: 'Photo', text: 'Text', sticker: 'Sticker', emoji: 'Emoji', note: 'Hidden note', map: 'Map', music: 'Music card', placeholder: 'Empty photo spot' }
 
 // The page fields set by hand, as saved (null when not set, so a cleared one is removed).
 function pageMeta(page) {
@@ -1664,9 +1681,9 @@ function isLightColor(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 190
 }
 
-// Things that don't fit the main dock: hidden notes, maps, the page's date,
+// Things that don't fit the main dock: hidden notes, maps, music cards, the page's date,
 // sealing a page until a day, and the hand-placed look.
-function MoreSheet({ meta, setMeta, onClose, onNote, onMap, onHand, onStraighten }) {
+function MoreSheet({ meta, setMeta, onClose, onNote, onMap, onMusic, onHand, onStraighten }) {
   const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return dayKey({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() }) })()
   const set = patch => setMeta(m => ({ ...m, ...patch }))
   const field = 'h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-night-950/60 px-3 text-paper-50 [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-brass-400/40'
@@ -1674,10 +1691,11 @@ function MoreSheet({ meta, setMeta, onClose, onNote, onMap, onHand, onStraighten
   return (
     <Sheet title="More" onClose={onClose}>
       <div className="max-h-[64vh] overflow-y-auto px-4 pb-4">
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-1.5">
           {[
             { icon: 'mail', label: 'Hidden note', fn: onNote },
             { icon: 'pin', label: 'Map', fn: onMap },
+            { icon: 'music', label: 'Music card', fn: onMusic },
             { icon: 'sparkle', label: 'Hand-placed', fn: onHand },
             { icon: 'rotate', label: 'Straighten', fn: onStraighten },
           ].map(a => (

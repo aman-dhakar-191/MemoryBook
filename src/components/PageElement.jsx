@@ -3,12 +3,14 @@ import { Sticker } from '../lib/stickers'
 import { isRepoFrame, getRepoFrame, useRepoFrames, useFrameSvg } from '../lib/repoLooks'
 import NoteElement from './NoteElement'
 import MapElement from './MapElement'
+import MusicCard from './MusicCard'
 
 // Renders the content of one page element (photo, text, emoji, sticker) at its
 // own size. Shared by the book view and the editor so both look identical.
 export default function PageElement({ el, editing = false, interactive = false }) {
   if (el.type === 'photo') return <><Photo el={el} /><TapeDecor tape={el.tape} w={el.width} h={el.height} /></>
   if (el.type === 'note') return <NoteElement el={el} interactive={interactive} />
+  if (el.type === 'music') return <MusicCard el={el} interactive={interactive} />
   if (el.type === 'map') return <><MapElement el={el} /><TapeDecor tape={el.tape} w={el.width} h={el.height} /></>
   if (el.type === 'sticker') {
     return <div style={{ width: '100%', height: '100%', pointerEvents: 'none' }}><Sticker el={el} /></div>
