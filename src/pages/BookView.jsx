@@ -353,6 +353,10 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
         : spread && currentFlipPage + 1 <= pages.length && currentFlipPage % 2 === 1
           ? `Pages ${currentFlipPage}–${currentFlipPage + 1}`
           : `Page ${currentFlipPage}`
+  // The pages showing now that this reader may edit: both halves of a spread.
+  const editable = (spread ? openIds : currentPageObj ? [currentPageObj] : [])
+    .filter(p => canEditPage(role, p, uid))
+    .map(p => ({ page: p, n: pages.indexOf(p) + 1 }))
   const progress = pages.length ? Math.min(1, Math.max(0, currentFlipPage) / (pages.length + 1)) : 0
 
   return (
@@ -665,11 +669,23 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
                     <span className="text-paper-300/45"> / {pages.length}</span>
                   )}
                 </button>
-                {currentPageObj && canEditPage(role, currentPageObj, uid) && (
-                  <button type="button" onClick={() => openPageEditor(currentPageObj)} className="btn btn-sm btn-brass">
+                {editable.length === 1 && (
+                  <button type="button" onClick={() => openPageEditor(editable[0].page)} className="btn btn-sm btn-brass"
+                    aria-label={openIds.length > 1 ? `Edit page ${editable[0].n}` : undefined}>
                     <Icon name="pencil" size={16} />
-                    Edit
+                    {openIds.length > 1 ? `Edit ${editable[0].n}` : 'Edit'}
                   </button>
+                )}
+                {editable.length > 1 && (
+                  // A two-page spread: one Edit button for each page.
+                  <div className="flex items-center gap-1.5">
+                    {editable.map(({ page, n }) => (
+                      <button key={page.id} type="button" onClick={() => openPageEditor(page)} className="btn btn-sm btn-brass" aria-label={`Edit page ${n}`}>
+                        <Icon name="pencil" size={16} />
+                        Edit {n}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </>
             )}
