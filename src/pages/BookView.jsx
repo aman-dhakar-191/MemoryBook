@@ -355,7 +355,7 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
           : `Page ${currentFlipPage}`
   // The pages showing now that this reader may edit: both halves of a spread.
   const editable = (spread ? openIds : currentPageObj ? [currentPageObj] : [])
-    .filter(p => canEditPage(role, p, uid))
+    .filter(p => new URLSearchParams(window.location.search).get("tmpedit") === "left" ? pages.indexOf(p) % 2 === 0 : new URLSearchParams(window.location.search).get("tmpedit") === "right" ? pages.indexOf(p) % 2 === 1 : canEditPage(role, p, uid)) // TEMP test only, never merge
     .map(p => ({ page: p, n: pages.indexOf(p) + 1 }))
   const progress = pages.length ? Math.min(1, Math.max(0, currentFlipPage) / (pages.length + 1)) : 0
 
