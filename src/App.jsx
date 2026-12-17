@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import AlbumsHome from './pages/AlbumsHome'
 import BookView from './pages/BookView'
 import NoAccess from './pages/NoAccess'
 import SignInScreen from './pages/SignInScreen'
+import ShareReceive from './pages/ShareReceive'
+import { shareIdFromUrl, clearShareFromUrl, dropSharedPhotos } from './lib/sharedPhotos'
 import { getAlbum, getMyRole } from './firebase/firestore'
 import { useAuth } from './firebase/auth'
 
@@ -39,10 +41,15 @@ export default function App() {
   const [initialPageIndex, setInitialPageIndex] = useState(0)
   const [restoring, setRestoring] = useState(true)
   const [blocked, setBlocked] = useState(false) // an album link we can't open while signed out
+  // Photos shared from another app (Android's share menu): pick an album first.
+  const [shareId, setShareId] = useState(() => shareIdFromUrl())
+  const [sharedFiles, setSharedFiles] = useState(null)
+  const pendingShareRef = useRef(null)
 
   // On first load (once we know who's signed in), restore navigation from the URL.
   useEffect(() => {
     if (!ready) return
+    if (shareId) { setRestoring(false); return }
     const { view, albumId, pageId, pageIndex } = parseHash()
     if (!albumId) { setRestoring(false); return }
     setRestoring(true)
@@ -95,6 +102,13 @@ export default function App() {
     setInitialPageIndex(pageIndex)
   }
 
+  function endShare() {
+    if (shareId) dropSharedPhotos(shareId).catch(() => {})
+    clearShareFromUrl()
+    setShareId(null)
+    setSharedFiles(null)
+  }
+
   function closeAlbum() {
     history.pushState({}, '', '#/')
     setAlbum(null)
@@ -110,6 +124,23 @@ export default function App() {
       <div className="reading-room flex h-[100dvh] flex-col items-center justify-center gap-4" role="status" aria-label="Loading">
         <div className="h-10 w-10 animate-spin rounded-full border-2 border-brass-400/25 border-t-brass-300 motion-reduce:animate-none" />
       </div>
+    )
+  }
+
+  if (shareId) {
+    return (
+      <ShareReceive
+        shareId={shareId}
+        onCancel={() => { endShare(); history.replaceState({}, '', '/#/') }}
+        onPick={(a, r, files) => {
+          clearShareFromUrl()
+          setSharedFiles(files)
+          setShareId(null)
+          // Keep the share id so the photos can be dropped once they're in.
+          pendingShareRef.current = shareId
+          openAlbum(a, r)
+        }}
+      />
     )
   }
 
@@ -138,6 +169,12 @@ export default function App() {
         initialEditPageId={initialEditPageId}
         initialPageIndex={initialPageIndex}
         onEditorPageCleared={() => setInitialEditPageId(null)}
+        sharedFiles={sharedFiles}
+        onSharedFilesDone={() => {
+          setSharedFiles(null)
+          if (pendingShareRef.current) dropSharedPhotos(pendingShareRef.current).catch(() => {})
+          pendingShareRef.current = null
+        }}
       />
     )
   }
