@@ -70,7 +70,7 @@ function fitBook(w, h) {
   return { spread: useSpread, pageW, pageH: Math.round(pageW / RATIO) }
 }
 
-export default function BookView({ album, role = 'legacy', uid = null, onBack, onAlbumUpdate, initialEditPageId, initialPageIndex = 0, onEditorPageCleared }) {
+export default function BookView({ album, role = 'legacy', uid = null, onBack, onAlbumUpdate, initialEditPageId, initialPageIndex = 0, onEditorPageCleared, sharedFiles = null, onSharedFilesDone }) {
   const editAll = canEditAll(role)
   const addOk = canAddPages(role)
   const isOwner = role === 'owner' || role === 'legacy'
@@ -230,6 +230,17 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [editingPage])
+
+  // Photos shared from another app open straight in Auto-arrange, once the
+  // album's pages are in (new pages go after the last one).
+  const sharedOpenedRef = useRef(false)
+  useEffect(() => {
+    if (loading || sharedOpenedRef.current || !sharedFiles?.length) return
+    sharedOpenedRef.current = true
+    if (addOk) setArrangeOpen(true)
+    else onSharedFilesDone?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, sharedFiles])
 
   // After auto-arrange, open the book on the first new page once those pages are in.
   useEffect(() => {
@@ -707,9 +718,11 @@ export default function BookView({ album, role = 'legacy', uid = null, onBack, o
         <AutoArrange
           album={album}
           startOrder={pages.length}
-          onClose={() => setArrangeOpen(false)}
+          initialFiles={sharedFiles}
+          onClose={() => { setArrangeOpen(false); if (sharedFiles) onSharedFilesDone?.() }}
           onDone={({ firstIndex, pages: made, failed }) => {
             setArrangeOpen(false)
+            if (sharedFiles) onSharedFilesDone?.()
             setNotice(`Added ${made} ${made === 1 ? 'page' : 'pages'}${failed ? `. ${failed} ${failed === 1 ? 'photo' : 'photos'} didn't upload` : ''}.`)
             setTimeout(() => setNotice(null), 6000)
             setPendingFlip({ index: firstIndex, needPages: firstIndex - 1 + made })

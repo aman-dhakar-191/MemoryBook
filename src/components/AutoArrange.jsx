@@ -41,7 +41,9 @@ function readAspect(url) {
   })
 }
 
-export default function AutoArrange({ album, startOrder, onClose, onDone }) {
+// initialFiles: photos handed over from elsewhere (Android's share menu), added
+// as if picked here.
+export default function AutoArrange({ album, startOrder, initialFiles, onClose, onDone }) {
   const inputRef = useRef(null)
   const [photos, setPhotos] = useState([]) // { file, url, aspect, taken, picked }
   const [perPage, setPerPage] = useState('auto')
@@ -58,12 +60,25 @@ export default function AutoArrange({ album, startOrder, onClose, onDone }) {
   useEffect(() => () => urlsRef.current.forEach(u => URL.revokeObjectURL(u)), [])
 
   async function onFiles(e) {
+    const list = Array.from(e.target.files || [])
+    e.target.value = ''
+    await addFiles(list)
+  }
+
+  const handed = useRef(false)
+  useEffect(() => {
+    if (handed.current || !initialFiles?.length) return
+    handed.current = true
+    addFiles(initialFiles)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFiles])
+
+  async function addFiles(list) {
     const seen = new Set(photos.map(p => fileKey(p.file)))
-    const files = Array.from(e.target.files || []).filter(f => {
+    const files = list.filter(f => {
       if (!f.type.startsWith('image/') || seen.has(fileKey(f))) return false
       seen.add(fileKey(f)); return true
     })
-    e.target.value = ''
     if (!files.length) return
     setTooMany(photos.length + files.length > MAX_PHOTOS)
     const room = Math.max(0, MAX_PHOTOS - photos.length)

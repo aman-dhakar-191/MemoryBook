@@ -276,7 +276,7 @@ function EmptyShelf({ onCreate }) {
   )
 }
 
-function NewAlbumDialog({ onClose, onCreated }) {
+export function NewAlbumDialog({ onClose, onCreated }) {
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
